@@ -25,7 +25,12 @@ import { ItemCodeWithFaceColor, SkuIdentityHeaders } from '@/components/wms/sku-
 import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import type { MaterialFilter } from '@/lib/wms/material';
 import type { FaceFilter } from '@/lib/wms/flange-face';
-import type { SkuSortMode } from '@/lib/wms/sku-list-sort';
+import {
+  heldArraySortMode,
+  sortHeldSizeQtyRows,
+  type SkuSortMode,
+} from '@/lib/wms/sku-list-sort';
+import { SkuSortChips } from '@/components/wms/sku-sort-chips';
 
 function buildHref(
   pressure: string,
@@ -121,7 +126,10 @@ export function SkuStockBoard({
 
   const shortageExtra = shortageOnly ? { shortage: '1' } : undefined;
   const chipExtra = { ...materialExtra, ...faceExtra, ...sortExtra, ...shortageExtra };
-  const activeBreakdown = activeBand ? bandPressureBreakdown[activeBand] : [];
+  const arraySort = heldArraySortMode(sort);
+  const sortedSizeTotals = sortHeldSizeQtyRows(sizeTotals, arraySort);
+  const activeBreakdownRaw = activeBand ? bandPressureBreakdown[activeBand] : [];
+  const activeBreakdown = sortHeldSizeQtyRows(activeBreakdownRaw, arraySort);
   const activeBandTotal = activeBand ? bandCounts[activeBand] : 0;
   const bandSource = previewRows && previewRows.length ? previewRows : rows;
   const bandListRows = activeBand ? bandSource.slice(0, BAND_PANEL_ROW_CAP) : [];
@@ -286,7 +294,7 @@ export function SkuStockBoard({
         <section className="rounded-lg border border-teal-800/50 bg-teal-950/20 px-4 py-3">
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-100">
-              전체 재고 · 사이즈별 수량 ({sizeTotals.length.toLocaleString()}종) · 합계{' '}
+              전체 재고 · 사이즈별 수량 ({sortedSizeTotals.length.toLocaleString()}종) · 합계{' '}
               {overallTotal.toLocaleString()}
             </h2>
             <Link
@@ -296,10 +304,25 @@ export function SkuStockBoard({
               닫기
             </Link>
           </div>
-          <p className="mb-3 text-xs text-slate-400">
-            존재하는 사이즈와 보유 합계 · 사이즈 클릭 시 해당 필터
+          <p className="mb-2 text-xs text-slate-400">
+            보유 중 사이즈 배열 · 작은A순 / 수량순 선택 · 사이즈 클릭 시 해당 필터
           </p>
-          {sizeTotals.length === 0 ? (
+          <div className="mb-3">
+            <SkuSortChips
+              label="배열 정렬"
+              modes={['size', 'qty']}
+              sort={arraySort === 'qty' ? 'qty' : 'size'}
+              hrefFor={(mode) =>
+                buildHref(pressure, size, {
+                  ...materialExtra,
+                  ...faceExtra,
+                  panel: 'sizes',
+                  sort: mode,
+                })
+              }
+            />
+          </div>
+          {sortedSizeTotals.length === 0 ? (
             <p className="text-sm text-slate-400">등록된 사이즈 없음</p>
           ) : (
             <div className="overflow-x-auto">
@@ -313,7 +336,7 @@ export function SkuStockBoard({
                   </tr>
                 </thead>
                 <tbody>
-                  {sizeTotals.map((row) => (
+                  {sortedSizeTotals.map((row) => (
                     <tr key={row.size} className="border-b border-slate-800/70">
                       <td className="px-2 py-1.5 font-semibold text-sky-200">{row.size}</td>
                       <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">
@@ -329,7 +352,11 @@ export function SkuStockBoard({
                       <td className="px-2 py-1.5">
                         {row.size !== '—' ? (
                           <Link
-                            href={buildHref('ALL', row.size, materialExtra)}
+                            href={buildHref('ALL', row.size, {
+                              ...materialExtra,
+                              ...faceExtra,
+                              ...sortExtra,
+                            })}
                             className="text-xs text-teal-300/90 underline-offset-2 hover:underline"
                           >
                             이 사이즈만
@@ -422,7 +449,8 @@ export function SkuStockBoard({
           {activeBreakdown.length > 0 ? (
             <details className="mt-3 rounded-md border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs text-slate-500">
               <summary className="cursor-pointer text-slate-400 hover:text-slate-200">
-                압력등급별 합계 ({activeBreakdown.length})
+                보유 중 압력 합계 ({activeBreakdown.length}) ·{' '}
+                {arraySort === 'qty' ? '수량순' : '작은A/압력순'}
               </summary>
               <table className="mt-2 w-full min-w-[360px] border-collapse text-left text-sm">
                 <thead>

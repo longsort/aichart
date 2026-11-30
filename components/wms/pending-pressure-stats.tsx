@@ -14,6 +14,13 @@ import {
   mapUndoableReceiveQtyByItemId,
 } from '@/lib/wms/pending-inbound';
 import { itemCodeFaceInputClass } from '@/lib/wms/flange-face';
+import {
+  heldArraySortMode,
+  parseSkuSortMode,
+  sortSkuRows,
+  type SkuSortMode,
+} from '@/lib/wms/sku-list-sort';
+import { SkuSortChips } from '@/components/wms/sku-sort-chips';
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
 
 /**
@@ -23,16 +30,33 @@ import { wmsControlCompact } from '@/components/wms/wms-form-styles';
 export async function PendingPressureStats({
   err,
   ok,
+  sort: sortRaw,
 }: {
   err?: string;
   ok?: string;
+  sort?: string;
 }) {
-  const [{ stats, skuTotal, qtyTotal, items, clientReady }, lastBulk, undoByItem] =
+  const sort = parseSkuSortMode(sortRaw);
+  const arraySort = heldArraySortMode(sort);
+  const [{ stats: statsRaw, skuTotal, qtyTotal, items: itemsRaw, clientReady }, lastBulk, undoByItem] =
     await Promise.all([
       listPendingPressureStats(),
       getLastUndoableBulkReceive(),
       mapUndoableReceiveQtyByItemId(),
     ]);
+
+  const items = sortSkuRows(
+    itemsRaw.map((it) => ({ ...it, onHand: it.quantity })),
+    arraySort === 'qty' ? 'qty' : 'size',
+  );
+  const stats =
+    arraySort === 'qty'
+      ? [...statsRaw].sort(
+          (a, b) => b.qtyTotal - a.qtyTotal || a.pressureClass.localeCompare(b.pressureClass, 'ko'),
+        )
+      : [...statsRaw].sort(
+          (a, b) => a.pressureClass.localeCompare(b.pressureClass, 'ko') || b.qtyTotal - a.qtyTotal,
+        );
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-1">
@@ -142,6 +166,18 @@ export async function PendingPressureStats({
         </p>
       ) : (
         <>
+          <section className="rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2">
+            <SkuSortChips
+              label="배열 정렬"
+              modes={['size', 'qty'] as SkuSortMode[]}
+              sort={arraySort === 'qty' ? 'qty' : 'size'}
+              hrefFor={(mode) => {
+                const sp = new URLSearchParams();
+                sp.set('sort', mode);
+                return `/stock/pending/stats?${sp.toString()}`;
+              }}
+            />
+          </section>
           <section className="overflow-x-auto rounded-lg border border-slate-700">
             <table className="w-full min-w-[980px] border-collapse text-left text-sm">
               <thead>
