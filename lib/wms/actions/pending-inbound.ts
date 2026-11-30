@@ -260,7 +260,7 @@ export async function receiveAllPendingInboundAction(formData: FormData) {
   try {
     assertPendingInboundReady();
     const result = await prisma.$transaction(async (tx) => {
-      // 완성품만 — 모피(SEMI_RAW/M-*)는 /mopi/pending 단건 입고완료 사용
+      // 완성품만 — 모피(SEMI_RAW/M-*)는 공장 가공대기(/mopi/machining)에서 등록
       const pendings = await tx.pendingInbound.findMany({
         where: {
           quantity: { gt: 0 },
