@@ -61,7 +61,7 @@ export default async function MopiPendingPage({ searchParams }: { searchParams: 
     <>
       <WmsPageHeader
         title="모피 입고대기"
-        subtitle="미강품 · 필터=재고현황과 동일 패널 · 대기 저장 → 입고완료 → 가공대기"
+        subtitle="미강품 입고만 · 공장 가공대기는 「가공대기」에서 등록 · 대기 저장 → 입고완료 → 가공대기"
       />
       {err ? (
         <p className="mb-3 rounded-md border border-red-800/60 bg-red-950/40 px-3 py-2 text-sm text-red-200">{err}</p>

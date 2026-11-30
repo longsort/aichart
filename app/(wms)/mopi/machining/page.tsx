@@ -20,7 +20,7 @@ export default async function MopiMachiningPage({ searchParams }: { searchParams
     <>
       <WmsPageHeader
         title="가공대기"
-        subtitle="모피 재고 → 가공완료 시 홀가공대기로 이동 (완성품은 홀가공완료 때 합류)"
+        subtitle="공장 모피가공대기 등록 → 가공완료 시 홀가공대기 (입고대기·압력통계와 분리)"
       />
       {err ? (
         <p className="mb-3 rounded-md border border-red-800/60 bg-red-950/40 px-3 py-2 text-sm text-red-200">{err}</p>

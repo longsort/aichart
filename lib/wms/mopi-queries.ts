@@ -62,10 +62,25 @@ export async function listMopiSkuRows(): Promise<MopiSkuQueueRow[]> {
   });
 }
 
-/** 가공대기 — 모피 보유 > 0 (입고완료 후, 홀가공 미진입 잔량) */
+/**
+ * 가공대기 큐 — 모피 카탈로그 전체 (등록용).
+ * onHand>0 = 공장 모피가공대기 수량. PendingInbound는 입고대기 전용.
+ */
 export async function listMopiMachiningWaitRows(): Promise<MopiSkuQueueRow[]> {
+  return listMopiSkuRows();
+}
+
+/** 가공대기 요약 — 보유>0 SKU만 */
+export async function summarizeMopiMachiningQueue(): Promise<{
+  skuCount: number;
+  qtyTotal: number;
+}> {
   const rows = await listMopiSkuRows();
-  return rows.filter((r) => r.onHand > 0);
+  const active = rows.filter((r) => r.onHand > 0);
+  return {
+    skuCount: active.length,
+    qtyTotal: active.reduce((s, r) => s + r.onHand, 0),
+  };
 }
 
 export type MopiHoleWaitRow = {

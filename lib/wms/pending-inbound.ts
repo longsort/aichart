@@ -1,6 +1,9 @@
 import { StockMoveType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { catalogPressureChipLabel } from '@/lib/wms/yuil-catalog-filters';
+import { isFinishedGoodsPendingItem } from '@/lib/wms/pending-inbound-scope';
+
+export { isFinishedGoodsPendingItem } from '@/lib/wms/pending-inbound-scope';
 
 export type PendingInboundRow = {
   itemId: string;
@@ -72,7 +75,7 @@ export async function mapPendingQtyByItemId(): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.itemId, r.quantity]));
 }
 
-/** 압력등급별 집계 + SKU별(압력·사이즈·대기수량) 목록 (DB 대기만) */
+/** 압력등급별 집계 + SKU별(압력·사이즈·대기수량) 목록 (DB 대기 · 완성품만) */
 export async function listPendingPressureStats(): Promise<{
   stats: PendingPressureStat[];
   skuTotal: number;
@@ -86,7 +89,14 @@ export async function listPendingPressureStats(): Promise<{
   }
 
   const rows = await db.findMany({
-    where: { quantity: { gt: 0 } },
+    where: {
+      quantity: { gt: 0 },
+      item: {
+        isActive: true,
+        materialType: { in: ['SCS304', 'SCS316'] },
+        NOT: { itemCode: { startsWith: 'M-' } },
+      },
+    },
     include: {
       item: {
         select: {
@@ -95,13 +105,14 @@ export async function listPendingPressureStats(): Promise<{
           pressureClass: true,
           size: true,
           isActive: true,
+          materialType: true,
         },
       },
     },
     orderBy: { updatedAt: 'desc' },
   });
 
-  const active = rows.filter((r) => r.item.isActive);
+  const active = rows.filter((r) => r.item.isActive && isFinishedGoodsPendingItem(r.item));
   const map = new Map<string, PendingPressureStat>();
   for (const r of active) {
     const key = (r.item.pressureClass || '').trim() || '—';
