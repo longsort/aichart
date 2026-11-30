@@ -142,9 +142,10 @@ async function mergeLotsPlainToSoff(
   tx: Tx,
   plainId: string,
   soffId: string,
-): Promise<number> {
+): Promise<{ movedQty: number; remappedMoves: number }> {
   const plainLots = await tx.inventoryLot.findMany({ where: { itemId: plainId } });
   let movedQty = 0;
+  let remappedMoves = 0;
   for (const lot of plainLots) {
     movedQty += Math.max(0, lot.quantity);
     const twin = await tx.inventoryLot.findUnique({
@@ -171,10 +172,11 @@ async function mergeLotsPlainToSoff(
         },
       });
       // 원장·검사를 SOFF LOT으로 이전 후 plain LOT 삭제
-      await tx.stockMove.updateMany({
+      const mv = await tx.stockMove.updateMany({
         where: { lotId: lot.id },
         data: { lotId: twin.id, itemId: soffId },
       });
+      remappedMoves += mv.count;
       await tx.qualityCheck.updateMany({
         where: { lotId: lot.id },
         data: { lotId: twin.id },
@@ -196,13 +198,14 @@ async function mergeLotsPlainToSoff(
           memo: [lot.memo, 'reassign←plain'].filter(Boolean).join(' · ').slice(0, 400),
         },
       });
-      await tx.stockMove.updateMany({
+      const mv = await tx.stockMove.updateMany({
         where: { lotId: lot.id },
         data: { itemId: soffId },
       });
+      remappedMoves += mv.count;
     }
   }
-  return movedQty;
+  return { movedQty, remappedMoves };
 }
 
 async function mergePendingPlainToSoff(
@@ -299,7 +302,12 @@ export async function mergePlainFinishedIntoSoff(
 
   for (const pair of pairs) {
     await prisma.$transaction(async (tx) => {
-      const lotQty = await mergeLotsPlainToSoff(tx, pair.plainId, pair.soffId);
+      const { movedQty: lotQty, remappedMoves: lotMoves } = await mergeLotsPlainToSoff(
+        tx,
+        pair.plainId,
+        pair.soffId,
+      );
+      result.remappedMoves += lotMoves;
       const pendQty = await mergePendingPlainToSoff(tx, pair.plainId, pair.soffId);
 
       const moves = await tx.stockMove.updateMany({
