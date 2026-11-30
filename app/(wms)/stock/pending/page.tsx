@@ -63,7 +63,8 @@ export default async function StockPendingPage({ searchParams }: { searchParams:
       pendingQty: pendingMap.get(r.id) ?? 0,
       undoableQty: undoMap.get(r.id) ?? 0,
     }))
-    .filter((r) => r.onHand === 0 || r.pendingQty > 0 || r.undoableQty > 0);
+    // 미입고·대기만 — 입고완료로 보유>0·대기0이 되면 목록에서 내려감(되돌리기는 압력통계).
+    .filter((r) => r.onHand === 0 || r.pendingQty > 0);
 
   return (
     <>
