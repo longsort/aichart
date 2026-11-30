@@ -32,6 +32,7 @@ import {
 } from '@/lib/wms/sku-list-sort';
 import { SkuSortChips } from '@/components/wms/sku-sort-chips';
 import { SkuHeaderSort } from '@/components/wms/sku-header-sort';
+import { StickyActionForm } from '@/components/wms/sticky-action-form';
 import { buildSkuFilterHref } from '@/lib/wms/sku-filter-query';
 
 function buildHref(
@@ -209,7 +210,7 @@ export function SkuStockBoard({
               {bandCounts.critical.toLocaleString()}
             </div>
           </BandSummaryOpenCard>
-          <form
+          <StickyActionForm
             action={quickSaveDashboardGlobalThresholdsAction}
             className="mt-2 flex flex-wrap items-end gap-1.5 border-t border-red-900/40 pt-2"
           >
@@ -236,7 +237,7 @@ export function SkuStockBoard({
             >
               적용
             </button>
-          </form>
+          </StickyActionForm>
         </div>
         <div
           className={bandCardClass('warn', 'rounded-lg border border-amber-900/60 bg-amber-950/25 px-4 py-3')}
@@ -251,7 +252,7 @@ export function SkuStockBoard({
               {bandCounts.warn.toLocaleString()}
             </div>
           </BandSummaryOpenCard>
-          <form
+          <StickyActionForm
             action={quickSaveDashboardGlobalThresholdsAction}
             className="mt-2 flex flex-wrap items-end gap-1.5 border-t border-amber-900/40 pt-2"
           >
@@ -278,7 +279,7 @@ export function SkuStockBoard({
             >
               적용
             </button>
-          </form>
+          </StickyActionForm>
         </div>
         <BandSummaryOpenCard
           href={buildHref(pressure, size, { ...materialExtra, band: 'ok' })}
@@ -624,8 +625,13 @@ export function SkuStockBoard({
           <tbody>
             {rows.map((r) => {
               const idForm = `dash-id-${r.id}`;
+              const rowKey = r.id;
               return (
-              <tr key={r.id} className="border-b border-slate-800/80 align-top">
+              <tr
+                key={r.id}
+                data-row-key={rowKey}
+                className="border-b border-slate-800/80 align-top"
+              >
                 <SkuIdentityEditCells
                   formId={idForm}
                   itemCode={r.itemCode}
@@ -635,7 +641,12 @@ export function SkuStockBoard({
                   materialType={r.materialType}
                 />
                 <td className="px-3 py-2">
-                  <form id={idForm} action={updateSkuIdentityAction} className="inline-flex flex-col gap-1">
+                  <StickyActionForm
+                    id={idForm}
+                    action={updateSkuIdentityAction}
+                    rowKey={rowKey}
+                    className="inline-flex flex-col gap-1"
+                  >
                     <input type="hidden" name="itemId" value={r.id} />
                     <input type="hidden" name="returnTo" value="/dashboard" />
                     <button
@@ -648,10 +659,14 @@ export function SkuStockBoard({
                     <span className="text-[10px] text-slate-600">
                       적용 &lt;{r.criticalBelow}/{r.warnBelow}
                     </span>
-                  </form>
+                  </StickyActionForm>
                 </td>
                 <td className="px-3 py-2">
-                  <form action={quickSetOnHandAction} className="flex min-w-[7.5rem] flex-col items-end gap-1">
+                  <StickyActionForm
+                    action={quickSetOnHandAction}
+                    rowKey={rowKey}
+                    className="flex min-w-[7.5rem] flex-col items-end gap-1"
+                  >
                     <input type="hidden" name="itemId" value={r.id} />
                     <input type="hidden" name="pressure" value={pressure === 'ALL' ? '' : pressure} />
                     <input type="hidden" name="size" value={size === 'ALL' ? '' : size} />
@@ -679,10 +694,14 @@ export function SkuStockBoard({
                     >
                       보유 저장
                     </button>
-                  </form>
+                  </StickyActionForm>
                 </td>
                 <td className="px-3 py-2">
-                  <form action={quickUpdateSkuAlertAction} className="flex min-w-[10.5rem] flex-col gap-1">
+                  <StickyActionForm
+                    action={quickUpdateSkuAlertAction}
+                    rowKey={rowKey}
+                    className="flex min-w-[10.5rem] flex-col gap-1"
+                  >
                     <input type="hidden" name="itemId" value={r.id} />
                     <input type="hidden" name="pressure" value={pressure === 'ALL' ? '' : pressure} />
                     <input type="hidden" name="size" value={size === 'ALL' ? '' : size} />
@@ -728,10 +747,14 @@ export function SkuStockBoard({
                     >
                       기준 저장
                     </button>
-                  </form>
+                  </StickyActionForm>
                 </td>
                 <td className="px-3 py-2">
-                  <form action={quickStockInAction} className="flex min-w-[9rem] flex-col gap-1">
+                  <StickyActionForm
+                    action={quickStockInAction}
+                    rowKey={rowKey}
+                    className="flex min-w-[9rem] flex-col gap-1"
+                  >
                     <input type="hidden" name="itemId" value={r.id} />
                     <input type="hidden" name="pressure" value={pressure === 'ALL' ? '' : pressure} />
                     <input type="hidden" name="size" value={size === 'ALL' ? '' : size} />
@@ -751,10 +774,14 @@ export function SkuStockBoard({
                     >
                       입고
                     </button>
-                  </form>
+                  </StickyActionForm>
                 </td>
                 <td className="px-3 py-2">
-                  <form action={quickStockOutAction} className="flex min-w-[9rem] flex-col gap-1">
+                  <StickyActionForm
+                    action={quickStockOutAction}
+                    rowKey={rowKey}
+                    className="flex min-w-[9rem] flex-col gap-1"
+                  >
                     <input type="hidden" name="itemId" value={r.id} />
                     <input type="hidden" name="pressure" value={pressure === 'ALL' ? '' : pressure} />
                     <input type="hidden" name="size" value={size === 'ALL' ? '' : size} />
@@ -774,7 +801,7 @@ export function SkuStockBoard({
                     >
                       출고
                     </button>
-                  </form>
+                  </StickyActionForm>
                 </td>
               </tr>
               );

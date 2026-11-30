@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { mopiItemCodeToFinished } from '@/lib/wms/yuil-catalog-size-grid';
+import { safeReturnPath as safeReturnFull } from '@/lib/wms/safe-return';
 
 const OPEN_LOT = 'OPEN';
 
@@ -29,10 +30,8 @@ function revalidateMopiPaths() {
 }
 
 function safeReturnPath(raw: string): string | null {
-  const p = String(raw || '').trim();
-  if (!p.startsWith('/') || p.startsWith('//')) return null;
-  if (p.includes('://')) return null;
-  return p.split('?')[0] || null;
+  const p = safeReturnFull(raw, '');
+  return p || null;
 }
 
 async function resolveLocationId(db: Pick<Tx, 'location'>, itemLocationId: string | null | undefined) {

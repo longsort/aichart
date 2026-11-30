@@ -23,8 +23,9 @@ import { FaceFilterChips } from '@/components/wms/face-filter-chips';
 import { SkuSortChips } from '@/components/wms/sku-sort-chips';
 import { PressureOpenChip } from '@/components/wms/pressure-open-chip';
 
-/** URL soft-nav only — 목록 필터는 키 입력 즉시 */
-const URL_SYNC_DEBOUNCE_MS = 250;
+/** URL soft-nav — 입력은 로컬 즉시, URL은 디바운스 (router RSC 싸움 완화) */
+const URL_SYNC_DEBOUNCE_MS = 400;
+const URL_SYNC_ROUTER_DEBOUNCE_MS = 550;
 
 function chipClass(active: boolean) {
   return active
@@ -104,12 +105,36 @@ export function SkuListFilterPanel({
   const [draftQ, setDraftQ] = useState(seedQ);
   const urlDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastUrlQ = useRef(seedQ);
+  const searchFocusedRef = useRef(false);
+  const pendingUrlQ = useRef<string | null>(null);
+  /** 칩 네비(압력·사이즈 등) 시점에만 강제 동기 — 타이핑 중 seedQ로 덮어쓰지 않음 */
+  const filterEpoch = `${pressure}|${size}|${material}|${face}|${sort}`;
+  const prevFilterEpoch = useRef(filterEpoch);
 
-  // 칩 네비 등으로 서버 q가 바뀌면 입력 동기화
+  // 칩/필터 변경 → 입력 동기. 포커스 중·타이핑 중에는 URL 왕복 seedQ로 draft 를 지우지 않음.
   useEffect(() => {
-    setDraftQ(seedQ);
-    lastUrlQ.current = seedQ;
-  }, [seedQ, pressure, size, material, face]);
+    const filterChanged = prevFilterEpoch.current !== filterEpoch;
+    prevFilterEpoch.current = filterEpoch;
+    if (filterChanged) {
+      setDraftQ(seedQ);
+      lastUrlQ.current = seedQ;
+      pendingUrlQ.current = null;
+      return;
+    }
+    if (searchFocusedRef.current) {
+      if (pendingUrlQ.current != null && seedQ === pendingUrlQ.current) {
+        pendingUrlQ.current = null;
+        lastUrlQ.current = seedQ;
+      }
+      return;
+    }
+    if (seedQ !== draftQ) {
+      setDraftQ(seedQ);
+      lastUrlQ.current = seedQ;
+    }
+    // draftQ 의도적 제외 — 타이핑마다 effect 재실행 방지
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seedQ, filterEpoch]);
 
   const catalogKeys = YUIL_CATALOG_PRESSURE_CHIPS.map((c) => c.key);
   const catalogSet = new Set(catalogKeys);
@@ -158,6 +183,7 @@ export function SkuListFilterPanel({
     if (liveSearchNav === 'off') return;
     if (q === lastUrlQ.current) return;
     lastUrlQ.current = q;
+    pendingUrlQ.current = q;
     const href = buildSkuFilterHref(basePath, {
       pressure,
       size,
@@ -175,6 +201,12 @@ export function SkuListFilterPanel({
       return;
     }
     if (liveSearchNav === 'router') {
+      // 타이핑 중: 주소만 갱신(RSC 재실행 없음) → 포커스 해제/긴 디바운스에서 soft replace
+      if (typeof window !== 'undefined' && searchFocusedRef.current) {
+        const cur = window.location.pathname + window.location.search;
+        if (cur !== href) window.history.replaceState(null, '', href);
+        return;
+      }
       router.replace(href, { scroll: false });
     }
   }
@@ -182,7 +214,26 @@ export function SkuListFilterPanel({
   function scheduleUrlSync(q: string) {
     if (liveSearchNav === 'off') return;
     if (urlDebounceRef.current) clearTimeout(urlDebounceRef.current);
-    urlDebounceRef.current = setTimeout(() => syncUrl(q), URL_SYNC_DEBOUNCE_MS);
+    const ms =
+      liveSearchNav === 'router' ? URL_SYNC_ROUTER_DEBOUNCE_MS : URL_SYNC_DEBOUNCE_MS;
+    urlDebounceRef.current = setTimeout(() => syncUrl(q), ms);
+  }
+
+  function commitSearchToRouter() {
+    if (liveSearchNav !== 'router') return;
+    const q = draftQ;
+    const href = buildSkuFilterHref(basePath, {
+      pressure,
+      size,
+      material,
+      face,
+      sort,
+      q: q.trim() || undefined,
+      extra: preserveExtra,
+    });
+    lastUrlQ.current = q;
+    pendingUrlQ.current = q;
+    router.replace(href, { scroll: false });
   }
 
   function emitLiveImmediate(q: string) {
@@ -263,6 +314,23 @@ export function SkuListFilterPanel({
             type="search"
             value={draftQ}
             onChange={(e) => onDraftChange(e.target.value)}
+            onFocus={() => {
+              searchFocusedRef.current = true;
+            }}
+            onBlur={() => {
+              searchFocusedRef.current = false;
+              if (urlDebounceRef.current) clearTimeout(urlDebounceRef.current);
+              commitSearchToRouter();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                searchFocusedRef.current = false;
+                if (urlDebounceRef.current) clearTimeout(urlDebounceRef.current);
+                commitSearchToRouter();
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
             placeholder="예: 50A20BL · 100a150 · 150# · ansi150…"
             className="w-full min-h-10 rounded-md border border-slate-600 bg-slate-950 px-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-600 focus:outline-none"
             autoComplete="off"
