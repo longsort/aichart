@@ -2,6 +2,7 @@ import { StockMoveType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { catalogPressureChipLabel } from '@/lib/wms/yuil-catalog-filters';
 import { isFinishedGoodsPendingItem } from '@/lib/wms/pending-inbound-scope';
+import { mapOnHandByItemIds, totalHeld } from '@/lib/wms/on-hand';
 
 export { isFinishedGoodsPendingItem } from '@/lib/wms/pending-inbound-scope';
 
@@ -24,7 +25,12 @@ export type PendingSkuStatRow = {
   itemName: string;
   pressureClass: string;
   size: string;
+  /** 입고대기 수량 */
   quantity: number;
+  /** 재고현황 기존 보유(LOT) */
+  onHand: number;
+  /** 총보유 = 기존보유 + 대기 */
+  totalHeld: number;
 };
 
 export type LastBulkReceiveInfo = {
@@ -131,16 +137,22 @@ export async function listPendingPressureStats(): Promise<{
     (a, b) => b.skuCount - a.skuCount || a.pressureClass.localeCompare(b.pressureClass, 'ko'),
   );
   const qtyTotal = active.reduce((s, r) => s + r.quantity, 0);
+  const onHandById = await mapOnHandByItemIds(active.map((r) => r.itemId));
 
   const items: PendingSkuStatRow[] = active
-    .map((r) => ({
-      itemId: r.itemId,
-      itemCode: r.item.itemCode,
-      itemName: r.item.itemName,
-      pressureClass: r.item.pressureClass,
-      size: r.item.size,
-      quantity: r.quantity,
-    }))
+    .map((r) => {
+      const onHand = onHandById.get(r.itemId) || 0;
+      return {
+        itemId: r.itemId,
+        itemCode: r.item.itemCode,
+        itemName: r.item.itemName,
+        pressureClass: r.item.pressureClass,
+        size: r.item.size,
+        quantity: r.quantity,
+        onHand,
+        totalHeld: totalHeld(onHand, r.quantity),
+      };
+    })
     .sort((a, b) => {
       const pa = (a.pressureClass || '').localeCompare(b.pressureClass || '', 'ko');
       if (pa !== 0) return pa;

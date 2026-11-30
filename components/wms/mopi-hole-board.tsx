@@ -175,7 +175,7 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
             </div>
           </div>
         ) : null}
-        <table className="w-full min-w-[1100px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[1240px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
@@ -184,6 +184,8 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
                 sort={sort}
                 onSelect={(mode) => setFilters((prev) => ({ ...prev, sort: mode }))}
               />
+              <th className="px-3 py-2 text-right">기존보유</th>
+              <th className="px-3 py-2 text-right">총보유</th>
               <th className="px-3 py-2">수량</th>
               <th className="px-3 py-2">완성품 합류</th>
               <th className="px-3 py-2">지시</th>
@@ -209,6 +211,12 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
                 />
                 <td className="px-3 py-2 text-right font-semibold tabular-nums text-amber-300">
                   {r.quantity.toLocaleString()}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums text-slate-300">
+                  {r.finishedOnHand.toLocaleString()}
+                </td>
+                <td className="px-3 py-2 text-right font-semibold tabular-nums text-teal-200">
+                  {r.totalHeld.toLocaleString()}
                 </td>
                 <td className="px-3 py-2">
                   <input
