@@ -6,6 +6,7 @@ import {
   quickStockOutAction,
   quickUpdateSkuAlertAction,
 } from '@/lib/wms/actions/sku-quick';
+import { updateSkuIdentityAction } from '@/lib/wms/actions/sku-identity';
 import { quickSaveDashboardGlobalThresholdsAction } from '@/lib/wms/actions/stock-alerts';
 import { PRODUCT_TYPES, PRESSURE_CLASSES, NOMINAL_SIZES } from '@/lib/wms/codes';
 import { catalogPressureChipLabel } from '@/lib/wms/yuil-catalog-filters';
@@ -20,7 +21,8 @@ import { wmsControlCompact, wmsLabel } from '@/components/wms/wms-form-styles';
 import { PressureOpenChip } from '@/components/wms/pressure-open-chip';
 import { BandSummaryOpenCard } from '@/components/wms/band-summary-open-card';
 import { SkuListFilterPanel } from '@/components/wms/sku-list-filter-panel';
-import { SkuIdentityCells, SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import type { MaterialFilter } from '@/lib/wms/material';
 import type { FaceFilter } from '@/lib/wms/flange-face';
 import type { SkuSortMode } from '@/lib/wms/sku-list-sort';
@@ -530,10 +532,11 @@ export function SkuStockBoard({
             </span>
           ) : null}
         </div>
-        <table className="w-full min-w-[920px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[1040px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
+              <th className="px-3 py-2">수정</th>
               <th className="px-3 py-2 text-right">보유</th>
               <th className="px-3 py-2">긴급/주의</th>
               <th className="px-3 py-2">입고</th>
@@ -541,16 +544,34 @@ export function SkuStockBoard({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {rows.map((r) => {
+              const idForm = `dash-id-${r.id}`;
+              return (
               <tr key={r.id} className="border-b border-slate-800/80 align-top">
-                <SkuIdentityCells
-                  row={r}
-                  metaExtra={
-                    <span className="ml-1 text-slate-600">
-                      · 적용 &lt;{r.criticalBelow}/{r.warnBelow}
-                    </span>
-                  }
+                <SkuIdentityEditCells
+                  formId={idForm}
+                  itemCode={r.itemCode}
+                  itemName={r.itemName}
+                  pressureClass={r.pressureClass}
+                  size={r.size}
+                  materialType={r.materialType}
                 />
+                <td className="px-3 py-2">
+                  <form id={idForm} action={updateSkuIdentityAction} className="inline-flex flex-col gap-1">
+                    <input type="hidden" name="itemId" value={r.id} />
+                    <input type="hidden" name="returnTo" value="/dashboard" />
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-7 items-center justify-center rounded-md border border-sky-700 bg-sky-950/40 px-2 text-[11px] font-semibold text-sky-100 hover:border-sky-500"
+                      title="압력·사이즈·품번/명칭 저장"
+                    >
+                      수정
+                    </button>
+                    <span className="text-[10px] text-slate-600">
+                      적용 &lt;{r.criticalBelow}/{r.warnBelow}
+                    </span>
+                  </form>
+                </td>
                 <td className="px-3 py-2">
                   <form action={quickSetOnHandAction} className="flex min-w-[7.5rem] flex-col items-end gap-1">
                     <input type="hidden" name="itemId" value={r.id} />
@@ -678,7 +699,8 @@ export function SkuStockBoard({
                   </form>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
         {rows.length === 0 ? (
