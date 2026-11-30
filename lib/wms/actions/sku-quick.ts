@@ -4,6 +4,12 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { InventoryLotStatus, MaterialType, StockMoveType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import {
+  isSoftAction,
+  returnToWithFlash,
+  safeReturnPath as safeReturnFull,
+  type SoftActionResult,
+} from '@/lib/wms/safe-return';
 
 const OPEN_LOT = 'OPEN';
 
@@ -19,10 +25,24 @@ function revalidateStockPaths() {
 }
 
 function safeReturnPath(raw: string): string | null {
-  const p = String(raw || '').trim();
-  if (!p.startsWith('/') || p.startsWith('//')) return null;
-  if (p.includes('://')) return null;
-  return p.split('?')[0] || null;
+  const p = safeReturnFull(raw, '');
+  return p || null;
+}
+
+/** `_soft=1` 이면 redirect 없이 결과 반환(스크롤·필터 유지). */
+function finish(
+  formData: FormData,
+  flash: SoftActionResult,
+  hrefFallback: string,
+): SoftActionResult {
+  if (isSoftAction(formData)) return flash;
+  redirect(
+    returnToWithFlash(
+      String(formData.get('returnTo') || hrefFallback),
+      { ok: flash.ok || '', err: flash.err || '' },
+      hrefFallback.split('?')[0] || '/dashboard',
+    ),
+  );
 }
 
 async function resolveLocationId(itemLocationId: string | null | undefined) {
@@ -35,7 +55,7 @@ async function resolveLocationId(itemLocationId: string | null | undefined) {
  * SKU 간단 입고 — StockMove(IN) + OPEN LOT 수량 가산.
  * 수량만 직접 고치지 않음.
  */
-export async function quickStockInAction(formData: FormData) {
+export async function quickStockInAction(formData: FormData): Promise<SoftActionResult | void> {
   const itemId = String(formData.get('itemId') || '').trim();
   const qty = Math.floor(Number(formData.get('quantity') || 0));
   const note = String(formData.get('note') || '').trim();
@@ -43,6 +63,16 @@ export async function quickStockInAction(formData: FormData) {
   const size = String(formData.get('size') || '').trim();
   const shortage = String(formData.get('shortage') || '').trim();
   const returnTo = safeReturnPath(String(formData.get('returnTo') || ''));
+  const softHref =
+    returnTo ||
+    (() => {
+      const sp = new URLSearchParams();
+      if (pressure) sp.set('pressure', pressure);
+      if (size) sp.set('size', size);
+      if (shortage === '1' || shortage === 'true') sp.set('shortage', '1');
+      const q = sp.toString();
+      return q ? `/dashboard?${q}` : '/dashboard';
+    })();
 
   const dest = (sp: URLSearchParams) => {
     const base = returnTo || '/dashboard';
@@ -61,14 +91,10 @@ export async function quickStockInAction(formData: FormData) {
   };
 
   if (!itemId) {
-    const sp = back();
-    sp.set('err', '품목을 선택하세요.');
-    redirect(dest(sp));
+    return finish(formData, { err: '품목을 선택하세요.' }, softHref);
   }
   if (!Number.isFinite(qty) || qty <= 0) {
-    const sp = back();
-    sp.set('err', '입고 수량은 1 이상이어야 합니다.');
-    redirect(dest(sp));
+    return finish(formData, { err: '입고 수량은 1 이상이어야 합니다.' }, softHref);
   }
 
   try {
@@ -114,21 +140,21 @@ export async function quickStockInAction(formData: FormData) {
       });
     });
   } catch (e) {
-    const sp = back();
-    sp.set('err', e instanceof Error ? e.message : '입고 실패');
-    redirect(dest(sp));
+    return finish(
+      formData,
+      { err: e instanceof Error ? e.message : '입고 실패' },
+      softHref,
+    );
   }
 
   revalidateStockPaths();
-  const sp = back();
-  sp.set('ok', `입고완료 +${qty}`);
-  redirect(dest(sp));
+  return finish(formData, { ok: `입고완료 +${qty}` }, softHref);
 }
 
 /**
  * SKU 간단 출고 — 보유 LOT에서 FIFO 차감 + StockMove(OUT).
  */
-export async function quickStockOutAction(formData: FormData) {
+export async function quickStockOutAction(formData: FormData): Promise<SoftActionResult | void> {
   const itemId = String(formData.get('itemId') || '').trim();
   const qty = Math.floor(Number(formData.get('quantity') || 0));
   const note = String(formData.get('note') || '').trim();
@@ -143,16 +169,17 @@ export async function quickStockOutAction(formData: FormData) {
     if (shortage === '1' || shortage === 'true') sp.set('shortage', '1');
     return sp;
   };
+  const softHref = (() => {
+    const sp = back();
+    const q = sp.toString();
+    return q ? `/dashboard?${q}` : '/dashboard';
+  })();
 
   if (!itemId) {
-    const sp = back();
-    sp.set('err', '품목을 선택하세요.');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(formData, { err: '품목을 선택하세요.' }, softHref);
   }
   if (!Number.isFinite(qty) || qty <= 0) {
-    const sp = back();
-    sp.set('err', '출고 수량은 1 이상이어야 합니다.');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(formData, { err: '출고 수량은 1 이상이어야 합니다.' }, softHref);
   }
 
   try {
@@ -197,15 +224,15 @@ export async function quickStockOutAction(formData: FormData) {
       }
     });
   } catch (e) {
-    const sp = back();
-    sp.set('err', e instanceof Error ? e.message : '출고 실패');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(
+      formData,
+      { err: e instanceof Error ? e.message : '출고 실패' },
+      softHref,
+    );
   }
 
   revalidateStockPaths();
-  const sp = back();
-  sp.set('ok', `출고 −${qty}`);
-  redirect(`/dashboard?${sp.toString()}`);
+  return finish(formData, { ok: `출고 −${qty}` }, softHref);
 }
 
 /**
@@ -311,7 +338,7 @@ export async function quickCreateSkuAction(formData: FormData) {
  * SKU 보유수량 직접 설정 — OPEN LOT 맞춤 + StockMove(ADJUST).
  * 목표 수량(≥0)으로 맞추고, 칩·밴드·합계는 revalidate로 동기화.
  */
-export async function quickSetOnHandAction(formData: FormData) {
+export async function quickSetOnHandAction(formData: FormData): Promise<SoftActionResult | void> {
   const itemId = String(formData.get('itemId') || '').trim();
   const targetRaw = Number(formData.get('onHand') || formData.get('quantity') || 0);
   const targetQty = Number.isFinite(targetRaw) ? Math.max(0, Math.floor(targetRaw)) : NaN;
@@ -331,16 +358,17 @@ export async function quickSetOnHandAction(formData: FormData) {
     }
     return sp;
   };
+  const softHref = (() => {
+    const sp = back();
+    const q = sp.toString();
+    return q ? `/dashboard?${q}` : '/dashboard';
+  })();
 
   if (!itemId) {
-    const sp = back();
-    sp.set('err', '품목을 선택하세요.');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(formData, { err: '품목을 선택하세요.' }, softHref);
   }
   if (!Number.isFinite(targetQty) || targetQty < 0) {
-    const sp = back();
-    sp.set('err', '보유 수량은 0 이상이어야 합니다.');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(formData, { err: '보유 수량은 0 이상이어야 합니다.' }, softHref);
   }
 
   try {
@@ -427,15 +455,15 @@ export async function quickSetOnHandAction(formData: FormData) {
       }
     });
   } catch (e) {
-    const sp = back();
-    sp.set('err', e instanceof Error ? e.message : '보유 조정 실패');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(
+      formData,
+      { err: e instanceof Error ? e.message : '보유 조정 실패' },
+      softHref,
+    );
   }
 
   revalidateStockPaths();
-  const sp = back();
-  sp.set('ok', `보유 ${targetQty.toLocaleString()} 저장`);
-  redirect(`/dashboard?${sp.toString()}`);
+  return finish(formData, { ok: `보유 ${targetQty.toLocaleString()} 저장` }, softHref);
 }
 
 /**
@@ -485,7 +513,9 @@ export async function quickUpdateTargetStockAction(formData: FormData) {
  * 대시보드 행 — SKU별 긴급/주의 절대수량 저장.
  * 빈칸이면 해당 필드 null(전역·압력·사이즈 상속).
  */
-export async function quickUpdateSkuAlertAction(formData: FormData) {
+export async function quickUpdateSkuAlertAction(
+  formData: FormData,
+): Promise<SoftActionResult | void> {
   const itemId = String(formData.get('itemId') || '').trim();
   const criticalRaw = String(formData.get('alertCriticalBelow') ?? '').trim();
   const warnRaw = String(formData.get('alertWarnBelow') ?? '').trim();
@@ -504,11 +534,14 @@ export async function quickUpdateSkuAlertAction(formData: FormData) {
     }
     return sp;
   };
+  const softHref = (() => {
+    const sp = back();
+    const q = sp.toString();
+    return q ? `/dashboard?${q}` : '/dashboard';
+  })();
 
   if (!itemId) {
-    const sp = back();
-    sp.set('err', '품목을 선택하세요.');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(formData, { err: '품목을 선택하세요.' }, softHref);
   }
 
   const parseOpt = (raw: string): number | null => {
@@ -526,9 +559,7 @@ export async function quickUpdateSkuAlertAction(formData: FormData) {
     alertWarnBelow != null &&
     alertWarnBelow < alertCriticalBelow
   ) {
-    const sp = back();
-    sp.set('err', '주의 값은 긴급 이상이어야 합니다.');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(formData, { err: '주의 값은 긴급 이상이어야 합니다.' }, softHref);
   }
 
   try {
@@ -537,16 +568,16 @@ export async function quickUpdateSkuAlertAction(formData: FormData) {
       data: { alertCriticalBelow, alertWarnBelow },
     });
   } catch {
-    const sp = back();
-    sp.set('err', '긴급/주의 기준 저장에 실패했습니다.');
-    redirect(`/dashboard?${sp.toString()}`);
+    return finish(formData, { err: '긴급/주의 기준 저장에 실패했습니다.' }, softHref);
   }
 
   revalidateStockPaths();
-  const sp = back();
   const parts: string[] = [];
   if (alertCriticalBelow != null) parts.push(`긴급 <${alertCriticalBelow}`);
   if (alertWarnBelow != null) parts.push(`주의 <${alertWarnBelow}`);
-  sp.set('ok', parts.length ? `기준 저장 ${parts.join(' · ')}` : '기준 해제(전역 상속)');
-  redirect(`/dashboard?${sp.toString()}`);
+  return finish(
+    formData,
+    { ok: parts.length ? `기준 저장 ${parts.join(' · ')}` : '기준 해제(전역 상속)' },
+    softHref,
+  );
 }

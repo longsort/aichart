@@ -10,6 +10,12 @@ import {
   bulkReceiveDocumentNo,
   singleReceiveDocumentNo,
 } from '@/lib/wms/pending-inbound';
+import {
+  isSoftAction,
+  returnToWithFlash,
+  safeReturnPath as safeReturnFull,
+  type SoftActionResult,
+} from '@/lib/wms/safe-return';
 
 const OPEN_LOT = 'OPEN';
 
@@ -38,10 +44,23 @@ function revalidatePendingPaths() {
 }
 
 function safeReturnPath(raw: string): string | null {
-  const p = String(raw || '').trim();
-  if (!p.startsWith('/') || p.startsWith('//')) return null;
-  if (p.includes('://')) return null;
-  return p.split('?')[0] || null;
+  const p = safeReturnFull(raw, '');
+  return p || null;
+}
+
+function finishPending(
+  formData: FormData,
+  flash: SoftActionResult,
+  fallback: string,
+): SoftActionResult {
+  if (isSoftAction(formData)) return flash;
+  redirect(
+    returnToWithFlash(
+      String(formData.get('returnTo') || fallback),
+      { ok: flash.ok || '', err: flash.err || '' },
+      fallback.split('?')[0] || '/stock/pending',
+    ),
+  );
 }
 
 function assertPendingInboundReady() {
@@ -160,22 +179,19 @@ async function receiveOnePendingInTx(
 /**
  * 입고대기 수량 저장 — LOT/보유에 넣지 않음. PendingInbound upsert.
  */
-export async function savePendingInboundAction(formData: FormData) {
+export async function savePendingInboundAction(
+  formData: FormData,
+): Promise<SoftActionResult | void> {
   const itemId = String(formData.get('itemId') || '').trim();
   const qty = Math.floor(Number(formData.get('quantity') || 0));
   const note = String(formData.get('note') || '').trim();
   const returnTo = safeReturnPath(String(formData.get('returnTo') || '')) || '/stock/pending';
 
-  const dest = (sp: URLSearchParams) => {
-    const q = sp.toString();
-    return q ? `${returnTo}?${q}` : returnTo;
-  };
-
   if (!itemId) {
-    redirect(dest(new URLSearchParams({ err: '품목을 선택하세요.' })));
+    return finishPending(formData, { err: '품목을 선택하세요.' }, returnTo);
   }
   if (!Number.isFinite(qty) || qty <= 0) {
-    redirect(dest(new URLSearchParams({ err: '대기 수량은 1 이상이어야 합니다.' })));
+    return finishPending(formData, { err: '대기 수량은 1 이상이어야 합니다.' }, returnTo);
   }
 
   try {
@@ -196,38 +212,36 @@ export async function savePendingInboundAction(formData: FormData) {
       },
     });
   } catch (e) {
-    redirect(
-      dest(new URLSearchParams({ err: e instanceof Error ? e.message : '대기 저장 실패' })),
+    return finishPending(
+      formData,
+      { err: e instanceof Error ? e.message : '대기 저장 실패' },
+      returnTo,
     );
   }
 
   revalidatePendingPaths();
-  redirect(dest(new URLSearchParams({ ok: `대기 ${qty} 저장` })));
+  return finishPending(formData, { ok: `대기 ${qty} 저장` }, returnTo);
 }
 
 /**
  * 입고완료 — PendingInbound 수량을 StockMove(IN)+OPEN LOT으로 전환 후 대기 차감/삭제.
  * quantity 없으면 대기 전량. quantity가 대기보다 크면 거부.
  */
-export async function receivePendingInboundAction(formData: FormData) {
+export async function receivePendingInboundAction(
+  formData: FormData,
+): Promise<SoftActionResult | void> {
   const itemId = String(formData.get('itemId') || '').trim();
   const qtyRaw = String(formData.get('quantity') || '').trim();
   const note = String(formData.get('note') || '').trim();
   const returnTo = safeReturnPath(String(formData.get('returnTo') || '')) || '/stock/pending';
 
-  const dest = (sp: URLSearchParams) => {
-    const q = sp.toString();
-    return q ? `${returnTo}?${q}` : returnTo;
-  };
-
   if (!itemId) {
-    redirect(dest(new URLSearchParams({ err: '품목을 선택하세요.' })));
+    return finishPending(formData, { err: '품목을 선택하세요.' }, returnTo);
   }
 
   try {
     assertPendingInboundReady();
-    const qtyWanted =
-      qtyRaw === '' ? null : Math.floor(Number(qtyRaw));
+    const qtyWanted = qtyRaw === '' ? null : Math.floor(Number(qtyRaw));
     const received = await prisma.$transaction(async (tx) =>
       receiveOnePendingInTx(tx, {
         itemId,
@@ -237,10 +251,12 @@ export async function receivePendingInboundAction(formData: FormData) {
     );
 
     revalidatePendingPaths();
-    redirect(dest(new URLSearchParams({ ok: `입고완료 +${received.qty}` })));
+    return finishPending(formData, { ok: `입고완료 +${received.qty}` }, returnTo);
   } catch (e) {
-    redirect(
-      dest(new URLSearchParams({ err: e instanceof Error ? e.message : '입고완료 실패' })),
+    return finishPending(
+      formData,
+      { err: e instanceof Error ? e.message : '입고완료 실패' },
+      returnTo,
     );
   }
 }
@@ -528,37 +544,38 @@ export async function undoLastPendingReceiveAction(formData: FormData) {
 /**
  * 대기 수량 취소(삭제) — 재고 변동 없음.
  */
-export async function clearPendingInboundAction(formData: FormData) {
+export async function clearPendingInboundAction(
+  formData: FormData,
+): Promise<SoftActionResult | void> {
   const itemId = String(formData.get('itemId') || '').trim();
   const returnTo = safeReturnPath(String(formData.get('returnTo') || '')) || '/stock/pending';
 
-  const dest = (sp: URLSearchParams) => {
-    const q = sp.toString();
-    return q ? `${returnTo}?${q}` : returnTo;
-  };
-
   if (!itemId) {
-    redirect(dest(new URLSearchParams({ err: '품목을 선택하세요.' })));
+    return finishPending(formData, { err: '품목을 선택하세요.' }, returnTo);
   }
 
   try {
     assertPendingInboundReady();
     await prisma.pendingInbound.deleteMany({ where: { itemId } });
   } catch (e) {
-    redirect(
-      dest(new URLSearchParams({ err: e instanceof Error ? e.message : '대기 취소 실패' })),
+    return finishPending(
+      formData,
+      { err: e instanceof Error ? e.message : '대기 취소 실패' },
+      returnTo,
     );
   }
 
   revalidatePendingPaths();
-  redirect(dest(new URLSearchParams({ ok: '대기 취소' })));
+  return finishPending(formData, { ok: '대기 취소' }, returnTo);
 }
 
 /**
  * 압력 통계 행 수정 — 압력·사이즈·품번·명칭(Item) + 대기수량(PendingInbound).
  * 대기수량 0 → 대기 행 삭제(재고 변동 없음).
  */
-export async function updatePendingStatsRowAction(formData: FormData) {
+export async function updatePendingStatsRowAction(
+  formData: FormData,
+): Promise<SoftActionResult | void> {
   const itemId = String(formData.get('itemId') || '').trim();
   const returnTo = safeReturnPath(String(formData.get('returnTo') || '')) || '/stock/pending/stats';
   const pressureClass = String(formData.get('pressureClass') || '').trim();
@@ -567,22 +584,17 @@ export async function updatePendingStatsRowAction(formData: FormData) {
   const itemName = String(formData.get('itemName') || '').trim();
   const qtyRaw = Math.floor(Number(formData.get('quantity') || 0));
 
-  const dest = (sp: URLSearchParams) => {
-    const q = sp.toString();
-    return q ? `${returnTo}?${q}` : returnTo;
-  };
-
   if (!itemId) {
-    redirect(dest(new URLSearchParams({ err: '품목을 선택하세요.' })));
+    return finishPending(formData, { err: '품목을 선택하세요.' }, returnTo);
   }
   if (!itemCode || !itemName) {
-    redirect(dest(new URLSearchParams({ err: '품번·명칭은 필수입니다.' })));
+    return finishPending(formData, { err: '품번·명칭은 필수입니다.' }, returnTo);
   }
   if (!pressureClass || !size) {
-    redirect(dest(new URLSearchParams({ err: '압력·사이즈는 필수입니다.' })));
+    return finishPending(formData, { err: '압력·사이즈는 필수입니다.' }, returnTo);
   }
   if (!Number.isFinite(qtyRaw) || qtyRaw < 0) {
-    redirect(dest(new URLSearchParams({ err: '대기 수량은 0 이상이어야 합니다.' })));
+    return finishPending(formData, { err: '대기 수량은 0 이상이어야 합니다.' }, returnTo);
   }
 
   try {
@@ -629,17 +641,17 @@ export async function updatePendingStatsRowAction(formData: FormData) {
       }
     });
   } catch (e) {
-    redirect(
-      dest(new URLSearchParams({ err: e instanceof Error ? e.message : '행 수정 실패' })),
+    return finishPending(
+      formData,
+      { err: e instanceof Error ? e.message : '행 수정 실패' },
+      returnTo,
     );
   }
 
   revalidatePendingPaths();
-  redirect(
-    dest(
-      new URLSearchParams({
-        ok: qtyRaw === 0 ? '행 수정 · 대기 삭제' : `행 수정 · 대기 ${qtyRaw}`,
-      }),
-    ),
+  return finishPending(
+    formData,
+    { ok: qtyRaw === 0 ? '행 수정 · 대기 삭제' : `행 수정 · 대기 ${qtyRaw}` },
+    returnTo,
   );
 }

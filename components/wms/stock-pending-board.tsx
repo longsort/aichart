@@ -17,6 +17,7 @@ import { sortSkuRows, type SkuSortMode } from '@/lib/wms/sku-list-sort';
 import { buildSkuFilterHref } from '@/lib/wms/sku-filter-query';
 import { SkuListFilterPanel } from '@/components/wms/sku-list-filter-panel';
 import { SkuHeaderSort } from '@/components/wms/sku-header-sort';
+import { StickyActionForm } from '@/components/wms/sticky-action-form';
 import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
 import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
@@ -284,7 +285,11 @@ export function StockPendingBoard({
               const editFormId = `pending-edit-${r.id}`;
               const saveFormId = `pending-save-${r.id}`;
               return (
-                <tr key={r.id} className="border-b border-slate-800/80 align-top">
+                <tr
+                  key={r.id}
+                  data-row-key={r.id}
+                  className="border-b border-slate-800/80 align-top"
+                >
                   <SkuIdentityEditCells
                     formId={editFormId}
                     itemCode={r.itemCode}
@@ -324,7 +329,12 @@ export function StockPendingBoard({
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <form id={editFormId} action={updatePendingStatsRowAction} className="inline-flex">
+                      <StickyActionForm
+                        id={editFormId}
+                        action={updatePendingStatsRowAction}
+                        rowKey={r.id}
+                        className="inline-flex"
+                      >
                         <input type="hidden" name="itemId" value={r.id} />
                         <input type="hidden" name="returnTo" value={basePath} />
                         <input type="hidden" name="quantity" value={draftOrPending(r)} />
@@ -335,8 +345,13 @@ export function StockPendingBoard({
                         >
                           수정
                         </button>
-                      </form>
-                      <form id={saveFormId} action={savePendingInboundAction} className="inline-flex">
+                      </StickyActionForm>
+                      <StickyActionForm
+                        id={saveFormId}
+                        action={savePendingInboundAction}
+                        rowKey={r.id}
+                        className="inline-flex"
+                      >
                         <input type="hidden" name="itemId" value={r.id} />
                         <input type="hidden" name="returnTo" value={basePath} />
                         <input type="hidden" name="quantity" value={draftOrPending(r)} />
@@ -347,12 +362,16 @@ export function StockPendingBoard({
                         >
                           대기 저장
                         </button>
-                      </form>
+                      </StickyActionForm>
                     </div>
                   </td>
                   <td className="px-3 py-2">
                     {hasPending ? (
-                      <form action={clearPendingInboundAction} className="inline-flex">
+                      <StickyActionForm
+                        action={clearPendingInboundAction}
+                        rowKey={r.id}
+                        className="inline-flex"
+                      >
                         <input type="hidden" name="itemId" value={r.id} />
                         <input type="hidden" name="returnTo" value={basePath} />
                         <button
@@ -362,14 +381,18 @@ export function StockPendingBoard({
                         >
                           취소
                         </button>
-                      </form>
+                      </StickyActionForm>
                     ) : (
                       <span className="text-[11px] text-slate-600">—</span>
                     )}
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex min-w-[7rem] flex-wrap items-center gap-1.5">
-                      <form action={receivePendingInboundAction} className="inline-flex">
+                      <StickyActionForm
+                        action={receivePendingInboundAction}
+                        rowKey={r.id}
+                        className="inline-flex"
+                      >
                         <input type="hidden" name="itemId" value={r.id} />
                         <input type="hidden" name="returnTo" value={basePath} />
                         <input type="hidden" name="quantity" value={draftOrPending(r)} />
@@ -385,7 +408,7 @@ export function StockPendingBoard({
                         >
                           입고완료
                         </button>
-                      </form>
+                      </StickyActionForm>
                       {undoQty > 0 ? (
                         <form action={undoLastPendingReceiveAction} className="inline-flex">
                           <input type="hidden" name="itemId" value={r.id} />

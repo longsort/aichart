@@ -9,6 +9,11 @@ import {
   parseNonNegInt,
   parseOptionalNonNegInt,
 } from '@/lib/wms/stock-alerts';
+import {
+  isSoftAction,
+  returnToWithFlash,
+  type SoftActionResult,
+} from '@/lib/wms/safe-return';
 
 function revalidateAlertPaths() {
   revalidatePath('/dashboard');
@@ -20,7 +25,9 @@ function revalidateAlertPaths() {
 /**
  * 대시보드 긴급/주의 카드 옆 — 전역 SKU 기준만 빠르게 저장 (사이즈·압력 필드는 유지).
  */
-export async function quickSaveDashboardGlobalThresholdsAction(formData: FormData) {
+export async function quickSaveDashboardGlobalThresholdsAction(
+  formData: FormData,
+): Promise<SoftActionResult | void> {
   const criticalBelowSku = parseNonNegInt(formData.get('criticalBelowSku'), DEFAULT_CRITICAL_BELOW);
   const warnBelowSku = parseNonNegInt(formData.get('warnBelowSku'), DEFAULT_WARN_BELOW);
   const pressure = String(formData.get('pressure') || '').trim();
@@ -38,11 +45,24 @@ export async function quickSaveDashboardGlobalThresholdsAction(formData: FormDat
     }
     return sp;
   };
+  const softHref = (() => {
+    const sp = back();
+    const q = sp.toString();
+    return q ? `/dashboard?${q}` : '/dashboard';
+  })();
+  const flash = (msg: SoftActionResult): SoftActionResult | void => {
+    if (isSoftAction(formData)) return msg;
+    redirect(
+      returnToWithFlash(
+        String(formData.get('returnTo') || softHref),
+        { ok: msg.ok || '', err: msg.err || '' },
+        '/dashboard',
+      ),
+    );
+  };
 
   if (warnBelowSku < criticalBelowSku) {
-    const sp = back();
-    sp.set('err', '주의 값은 긴급 이상이어야 합니다.');
-    redirect(`/dashboard?${sp.toString()}`);
+    return flash({ err: '주의 값은 긴급 이상이어야 합니다.' });
   }
 
   try {
@@ -66,15 +86,13 @@ export async function quickSaveDashboardGlobalThresholdsAction(formData: FormDat
       },
     });
   } catch {
-    const sp = back();
-    sp.set('err', '전역 긴급/주의 저장 실패');
-    redirect(`/dashboard?${sp.toString()}`);
+    return flash({ err: '전역 긴급/주의 저장 실패' });
   }
 
   revalidateAlertPaths();
-  const sp = back();
-  sp.set('ok', `전역 기준 긴급 <${criticalBelowSku} · 주의 <${warnBelowSku}`);
-  redirect(`/dashboard?${sp.toString()}`);
+  return flash({
+    ok: `전역 기준 긴급 <${criticalBelowSku} · 주의 <${warnBelowSku}`,
+  });
 }
 
 /** 전역 긴급/주의 기준 저장 */
