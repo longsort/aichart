@@ -69,7 +69,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       <WmsPageHeader
         title="재고현황"
-        subtitle="보유 수량 직접 저장(ADJUST) · 304/316 · FACE · 정렬(보유우선/보유량/압력)"
+        subtitle="보유 수량 직접 저장(ADJUST) · 304/316 · FACE · 정렬(보유우선/작은A/수량/압력)"
       />
       <SkuStockBoard
         rows={board.rows}
