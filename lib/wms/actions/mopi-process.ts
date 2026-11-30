@@ -269,6 +269,316 @@ export async function completeMopiMachiningAction(formData: FormData) {
 }
 
 /**
+ * 공장 가공대기 행 수정 — 신원(압력·사이즈·품번·명칭) + 가공대기 수량.
+ */
+export async function updateMopiMachiningRowAction(formData: FormData) {
+  const itemId = String(formData.get('itemId') || '').trim();
+  const qty = Math.floor(Number(formData.get('quantity') || 0));
+  const pressureClass = String(formData.get('pressureClass') || '').trim();
+  const size = String(formData.get('size') || '').trim();
+  const itemCode = String(formData.get('itemCode') || '').trim();
+  const itemName = String(formData.get('itemName') || '').trim();
+  const returnTo = safeReturnPath(String(formData.get('returnTo') || '')) || '/mopi/machining';
+
+  const dest = (sp: URLSearchParams) => {
+    const q = sp.toString();
+    return q ? `${returnTo}?${q}` : returnTo;
+  };
+
+  if (!itemId) redirect(dest(new URLSearchParams({ err: '품목을 선택하세요.' })));
+  if (!itemCode || !itemName) {
+    redirect(dest(new URLSearchParams({ err: '품번·명칭은 필수입니다.' })));
+  }
+  if (!pressureClass || !size) {
+    redirect(dest(new URLSearchParams({ err: '압력·사이즈는 필수입니다.' })));
+  }
+  if (!Number.isFinite(qty) || qty < 0) {
+    redirect(dest(new URLSearchParams({ err: '가공대기 수량은 0 이상이어야 합니다.' })));
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const item = await tx.item.findUnique({ where: { id: itemId } });
+      if (!item || !item.isActive) throw new Error('품목을 찾을 수 없습니다.');
+      if (item.materialType !== MaterialType.SEMI_RAW || !item.itemCode.startsWith('M-')) {
+        throw new Error('모피(M-*) SKU만 수정할 수 있습니다.');
+      }
+      if (itemCode !== item.itemCode) {
+        const clash = await tx.item.findUnique({ where: { itemCode }, select: { id: true } });
+        if (clash && clash.id !== itemId) throw new Error(`품번 중복: ${itemCode}`);
+      }
+      await tx.item.update({
+        where: { id: itemId },
+        data: { itemCode, itemName, pressureClass, size },
+      });
+      const locationId = await resolveLocationId(tx, item.locationId);
+      await setMopiOpenLotQtyInTx(tx, {
+        itemId,
+        targetQty: qty,
+        locationId,
+        reason: `공장가공대기 수정 → ${qty}`,
+      });
+      await tx.pendingInbound.deleteMany({ where: { itemId } });
+    });
+  } catch (e) {
+    redirect(
+      dest(new URLSearchParams({ err: e instanceof Error ? e.message : '가공대기 수정 실패' })),
+    );
+  }
+
+  revalidateMopiPaths();
+  revalidatePath('/stock/pending/stats');
+  redirect(
+    dest(
+      new URLSearchParams({
+        ok: qty === 0 ? '가공대기 취소(해제)' : `가공대기 수정 · ${qty}`,
+      }),
+    ),
+  );
+}
+
+/** 공장 가공대기 취소 — OPEN LOT 0 (재고/대기 혼입 없음) */
+export async function clearMopiMachiningAction(formData: FormData) {
+  const next = new FormData();
+  next.set('itemId', String(formData.get('itemId') || ''));
+  next.set('returnTo', String(formData.get('returnTo') || '/mopi/machining'));
+  next.set('quantity', '0');
+  next.set('note', '공장가공대기 취소');
+  await saveMopiMachiningQtyAction(next);
+}
+
+/**
+ * 홀가공대기 취소 — 지시 CANCELLED + 모피 OPEN LOT에 수량 복원.
+ * 완성품 합류 전만.
+ */
+export async function cancelMopiHoleWaitAction(formData: FormData) {
+  const orderId = String(formData.get('orderId') || '').trim();
+  const returnTo = safeReturnPath(String(formData.get('returnTo') || '')) || '/mopi/hole';
+
+  const dest = (sp: URLSearchParams) => {
+    const q = sp.toString();
+    return q ? `${returnTo}?${q}` : returnTo;
+  };
+
+  if (!orderId) redirect(dest(new URLSearchParams({ err: '지시가 없습니다.' })));
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const order = await tx.processOrder.findUnique({
+        where: { id: orderId },
+        include: { sourceLot: { include: { item: true } } },
+      });
+      if (!order) throw new Error('홀가공 지시 없음');
+      if (order.status !== ProcessOrderStatus.PROCESSING || order.processStep !== ProcessStep.DRILLING) {
+        throw new Error('홀가공대기 상태만 취소할 수 있습니다.');
+      }
+      const mopi = order.sourceLot.item;
+      if (mopi.materialType !== MaterialType.SEMI_RAW || !mopi.itemCode.startsWith('M-')) {
+        throw new Error('모피 지시가 아닙니다.');
+      }
+      const qty = order.inputQty;
+      if (!Number.isFinite(qty) || qty <= 0) throw new Error('수량 오류');
+
+      const locationId = await resolveLocationId(tx, mopi.locationId);
+      const open = await tx.inventoryLot.findUnique({
+        where: { itemId_lotNo_heatNo: { itemId: mopi.id, lotNo: OPEN_LOT, heatNo: '' } },
+      });
+      const before = open?.quantity ?? 0;
+      const after = before + qty;
+      const lot = await tx.inventoryLot.upsert({
+        where: { itemId_lotNo_heatNo: { itemId: mopi.id, lotNo: OPEN_LOT, heatNo: '' } },
+        create: {
+          itemId: mopi.id,
+          lotNo: OPEN_LOT,
+          heatNo: '',
+          quantity: qty,
+          status: InventoryLotStatus.NORMAL,
+          receivedDate: new Date(),
+          locationId,
+          memo: '홀가공대기 취소 복원',
+        },
+        update: {
+          quantity: { increment: qty },
+          locationId: locationId || undefined,
+          status: InventoryLotStatus.NORMAL,
+        },
+      });
+      await tx.stockMove.create({
+        data: {
+          itemId: mopi.id,
+          lotId: lot.id,
+          moveType: StockMoveType.ADJUST,
+          quantity: qty,
+          beforeQty: before,
+          afterQty: after,
+          toLocationId: locationId,
+          reason: `홀가공대기 취소 · ${order.orderNo} → 공장가공대기 복원`,
+          documentNo: order.orderNo,
+        },
+      });
+      await tx.processOrder.update({
+        where: { id: orderId },
+        data: { status: ProcessOrderStatus.CANCELLED },
+      });
+      return { qty, itemCode: mopi.itemCode };
+    });
+
+    revalidateMopiPaths();
+    redirect(
+      dest(
+        new URLSearchParams({
+          ok: `홀가공대기 취소 · ${result.itemCode} +${result.qty} 복원`,
+        }),
+      ),
+    );
+  } catch (e) {
+    redirect(
+      dest(new URLSearchParams({ err: e instanceof Error ? e.message : '홀가공대기 취소 실패' })),
+    );
+  }
+}
+
+/**
+ * 홀가공대기 수정 — 모피 신원 + 지시 수량.
+ * 수량 감소 시 모피 OPEN LOT 복원, 증가 시 모피 재고 추가 차감.
+ */
+export async function updateMopiHoleWaitAction(formData: FormData) {
+  const orderId = String(formData.get('orderId') || '').trim();
+  const qty = Math.floor(Number(formData.get('quantity') || 0));
+  const pressureClass = String(formData.get('pressureClass') || '').trim();
+  const size = String(formData.get('size') || '').trim();
+  const itemCode = String(formData.get('itemCode') || '').trim();
+  const itemName = String(formData.get('itemName') || '').trim();
+  const returnTo = safeReturnPath(String(formData.get('returnTo') || '')) || '/mopi/hole';
+
+  const dest = (sp: URLSearchParams) => {
+    const q = sp.toString();
+    return q ? `${returnTo}?${q}` : returnTo;
+  };
+
+  if (!orderId) redirect(dest(new URLSearchParams({ err: '지시가 없습니다.' })));
+  if (!itemCode || !itemName) {
+    redirect(dest(new URLSearchParams({ err: '품번·명칭은 필수입니다.' })));
+  }
+  if (!pressureClass || !size) {
+    redirect(dest(new URLSearchParams({ err: '압력·사이즈는 필수입니다.' })));
+  }
+  if (!Number.isFinite(qty) || qty <= 0) {
+    redirect(dest(new URLSearchParams({ err: '수량은 1 이상이어야 합니다. 취소는 「취소」를 쓰세요.' })));
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const order = await tx.processOrder.findUnique({
+        where: { id: orderId },
+        include: { sourceLot: { include: { item: true } } },
+      });
+      if (!order) throw new Error('홀가공 지시 없음');
+      if (order.status !== ProcessOrderStatus.PROCESSING || order.processStep !== ProcessStep.DRILLING) {
+        throw new Error('홀가공대기 상태만 수정할 수 있습니다.');
+      }
+      const mopi = order.sourceLot.item;
+      if (mopi.materialType !== MaterialType.SEMI_RAW || !mopi.itemCode.startsWith('M-')) {
+        throw new Error('모피 지시가 아닙니다.');
+      }
+      if (itemCode !== mopi.itemCode) {
+        const clash = await tx.item.findUnique({ where: { itemCode }, select: { id: true } });
+        if (clash && clash.id !== mopi.id) throw new Error(`품번 중복: ${itemCode}`);
+      }
+      await tx.item.update({
+        where: { id: mopi.id },
+        data: { itemCode, itemName, pressureClass, size },
+      });
+
+      const delta = qty - order.inputQty;
+      if (delta === 0) {
+        await tx.processOrder.update({ where: { id: orderId }, data: { inputQty: qty } });
+        return;
+      }
+
+      const locationId = await resolveLocationId(tx, mopi.locationId);
+      const open = await tx.inventoryLot.findUnique({
+        where: { itemId_lotNo_heatNo: { itemId: mopi.id, lotNo: OPEN_LOT, heatNo: '' } },
+      });
+      const before = open?.quantity ?? 0;
+
+      if (delta < 0) {
+        // 지시 수량 감소 → 모피 복원
+        const restore = -delta;
+        const after = before + restore;
+        const lot = await tx.inventoryLot.upsert({
+          where: { itemId_lotNo_heatNo: { itemId: mopi.id, lotNo: OPEN_LOT, heatNo: '' } },
+          create: {
+            itemId: mopi.id,
+            lotNo: OPEN_LOT,
+            heatNo: '',
+            quantity: restore,
+            status: InventoryLotStatus.NORMAL,
+            receivedDate: new Date(),
+            locationId,
+            memo: '홀가공대기 수량 수정 복원',
+          },
+          update: {
+            quantity: { increment: restore },
+            locationId: locationId || undefined,
+            status: InventoryLotStatus.NORMAL,
+          },
+        });
+        await tx.stockMove.create({
+          data: {
+            itemId: mopi.id,
+            lotId: lot.id,
+            moveType: StockMoveType.ADJUST,
+            quantity: restore,
+            beforeQty: before,
+            afterQty: after,
+            toLocationId: locationId,
+            reason: `홀가공대기 수정 · 수량 ${order.inputQty}→${qty}`,
+            documentNo: order.orderNo,
+          },
+        });
+      } else {
+        // 지시 수량 증가 → 모피 추가 차감
+        if (before < delta) {
+          throw new Error(`모피 재고 부족 (보유 ${before}, 추가 ${delta})`);
+        }
+        const lot = open!;
+        const after = before - delta;
+        await tx.inventoryLot.update({
+          where: { id: lot.id },
+          data: {
+            quantity: after,
+            status: after <= 0 ? InventoryLotStatus.SHIPPED : InventoryLotStatus.NORMAL,
+          },
+        });
+        await tx.stockMove.create({
+          data: {
+            itemId: mopi.id,
+            lotId: lot.id,
+            moveType: StockMoveType.PROCESS_OUT,
+            quantity: delta,
+            beforeQty: before,
+            afterQty: after,
+            fromLocationId: lot.locationId ?? locationId,
+            reason: `홀가공대기 수정 · 수량 ${order.inputQty}→${qty}`,
+            documentNo: order.orderNo,
+          },
+        });
+      }
+
+      await tx.processOrder.update({ where: { id: orderId }, data: { inputQty: qty } });
+    });
+  } catch (e) {
+    redirect(
+      dest(new URLSearchParams({ err: e instanceof Error ? e.message : '홀가공대기 수정 실패' })),
+    );
+  }
+
+  revalidateMopiPaths();
+  redirect(dest(new URLSearchParams({ ok: `홀가공대기 수정 · ${qty}` })));
+}
+
+/**
  * 홀가공완료 — 홀가공대기 지시 종료 + 대응 완성품 OPEN LOT 합류(PROCESS_IN).
  * 모피 차감은 가공완료 시점에 이미 처리됨.
  */

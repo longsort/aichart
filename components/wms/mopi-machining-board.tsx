@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  clearMopiMachiningAction,
   completeMopiMachiningAction,
   saveMopiMachiningQtyAction,
+  updateMopiMachiningRowAction,
 } from '@/lib/wms/actions/mopi-process';
 import {
   YUIL_CATALOG_PRESSURE_CHIPS,
@@ -17,7 +19,8 @@ import {
   SkuListFilterPanel,
   type SkuListFilterValues,
 } from '@/components/wms/sku-list-filter-panel';
-import { SkuIdentityCells, SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
 import type { MopiSkuQueueRow } from '@/lib/wms/mopi-queries';
 
@@ -49,7 +52,7 @@ function buildPressureTotals(rows: MopiSkuQueueRow[]): Record<string, number> {
   return totals;
 }
 
-/** 가공대기 — 공장 모피가공대기 등록(OPEN LOT) · 가공완료 → 홀가공대기 */
+/** 공장 가공대기 — 등록·수정·취소 · 가공완료 → 홀가공대기 */
 export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
   const [filters, setFilters] = useState<SkuListFilterValues>({
     sort: 'stock',
@@ -191,23 +194,33 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
             </div>
           </div>
         ) : null}
-        <table className="w-full min-w-[960px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[1100px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
               <th className="px-3 py-2 text-right">가공대기</th>
               <th className="px-3 py-2">완성품</th>
               <th className="px-3 py-2">수량</th>
-              <th className="px-3 py-2">등록</th>
+              <th className="px-3 py-2">수정·등록</th>
+              <th className="px-3 py-2">취소</th>
               <th className="px-3 py-2">가공완료</th>
             </tr>
           </thead>
           <tbody>
             {pageRows.map((r) => {
               const hasWait = r.onHand > 0;
+              const editForm = `mopi-edit-${r.id}`;
+              const regForm = `mopi-reg-${r.id}`;
               return (
                 <tr key={r.id} className="border-b border-slate-800/80 align-top">
-                  <SkuIdentityCells row={r} />
+                  <SkuIdentityEditCells
+                    formId={editForm}
+                    itemCode={r.itemCode}
+                    itemName={r.itemName}
+                    pressureClass={r.pressureClass}
+                    size={r.size}
+                    materialType={r.materialType}
+                  />
                   <td className="px-3 py-2 text-right">
                     {hasWait ? (
                       <span className="font-semibold tabular-nums text-amber-300">
@@ -226,22 +239,53 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
                       onChange={(e) => setQtyDraft((prev) => ({ ...prev, [r.id]: e.target.value }))}
                       className={wmsControlCompact}
                       aria-label={`${r.itemCode} 수량`}
-                      form={`mopi-reg-${r.id}`}
+                      form={regForm}
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <form id={`mopi-reg-${r.id}`} action={saveMopiMachiningQtyAction}>
-                      <input type="hidden" name="itemId" value={r.id} />
-                      <input type="hidden" name="returnTo" value="/mopi/machining" />
-                      <input type="hidden" name="quantity" value={draftQty(r)} />
-                      <button
-                        type="submit"
-                        className="inline-flex min-h-9 items-center rounded-md border border-amber-700/80 bg-amber-950/40 px-3 text-xs font-semibold text-amber-100 hover:border-amber-500"
-                        title="공장 가공대기로 등록 (완성품 입고대기·압력통계와 무관)"
-                      >
-                        등록
-                      </button>
-                    </form>
+                    <div className="flex flex-wrap gap-1.5">
+                      <form id={editForm} action={updateMopiMachiningRowAction}>
+                        <input type="hidden" name="itemId" value={r.id} />
+                        <input type="hidden" name="returnTo" value="/mopi/machining" />
+                        <input type="hidden" name="quantity" value={draftQty(r)} />
+                        <button
+                          type="submit"
+                          className="inline-flex min-h-9 items-center rounded-md border border-sky-700 bg-sky-950/40 px-3 text-xs font-semibold text-sky-100 hover:border-sky-500"
+                          title="압력·사이즈·품번/명칭·가공대기 수량 저장"
+                        >
+                          수정
+                        </button>
+                      </form>
+                      <form id={regForm} action={saveMopiMachiningQtyAction}>
+                        <input type="hidden" name="itemId" value={r.id} />
+                        <input type="hidden" name="returnTo" value="/mopi/machining" />
+                        <input type="hidden" name="quantity" value={draftQty(r)} />
+                        <button
+                          type="submit"
+                          className="inline-flex min-h-9 items-center rounded-md border border-amber-700/80 bg-amber-950/40 px-3 text-xs font-semibold text-amber-100 hover:border-amber-500"
+                          title="수량만 등록/변경"
+                        >
+                          등록
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2">
+                    {hasWait ? (
+                      <form action={clearMopiMachiningAction}>
+                        <input type="hidden" name="itemId" value={r.id} />
+                        <input type="hidden" name="returnTo" value="/mopi/machining" />
+                        <button
+                          type="submit"
+                          className="inline-flex min-h-9 items-center rounded-md border border-slate-700 px-2 text-xs text-slate-400 hover:border-red-800 hover:text-red-200"
+                          title="공장 가공대기 취소(OPEN LOT 0)"
+                        >
+                          취소
+                        </button>
+                      </form>
+                    ) : (
+                      <span className="text-[11px] text-slate-600">—</span>
+                    )}
                   </td>
                   <td className="px-3 py-2">
                     <form action={completeMopiMachiningAction}>

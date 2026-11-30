@@ -7,6 +7,7 @@ import {
   receivePendingInboundAction,
   savePendingInboundAction,
   undoLastPendingReceiveAction,
+  updatePendingStatsRowAction,
 } from '@/lib/wms/actions/pending-inbound';
 import { catalogPressureChipLabel } from '@/lib/wms/yuil-catalog-filters';
 import type { MaterialFilter } from '@/lib/wms/material';
@@ -14,7 +15,8 @@ import type { FaceFilter } from '@/lib/wms/flange-face';
 import { matchesSkuQuickSearch } from '@/lib/wms/sku-quick-search';
 import { sortSkuRows, type SkuSortMode } from '@/lib/wms/sku-list-sort';
 import { SkuListFilterPanel } from '@/components/wms/sku-list-filter-panel';
-import { SkuIdentityCells, SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
 
 /** 표 DOM만 페이지 — 칩은 URL · 빠른찾기는 클라이언트 라이브 */
@@ -238,14 +240,15 @@ export function StockPendingBoard({
             <span className="text-slate-600">표 {pageRows.length.toLocaleString()}건</span>
           )}
         </div>
-        <table className="w-full min-w-[920px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
               <th className="px-3 py-2 text-right">보유</th>
               <th className="px-3 py-2 text-right">대기</th>
               <th className="px-3 py-2">수량</th>
-              <th className="px-3 py-2">대기 저장</th>
+              <th className="px-3 py-2">수정·저장</th>
+              <th className="px-3 py-2">취소</th>
               <th className="px-3 py-2">입고·되돌리기</th>
             </tr>
           </thead>
@@ -253,9 +256,18 @@ export function StockPendingBoard({
             {pageRows.map((r) => {
               const hasPending = r.pendingQty > 0;
               const undoQty = r.undoableQty && r.undoableQty > 0 ? r.undoableQty : 0;
+              const editFormId = `pending-edit-${r.id}`;
+              const saveFormId = `pending-save-${r.id}`;
               return (
                 <tr key={r.id} className="border-b border-slate-800/80 align-top">
-                  <SkuIdentityCells row={r} />
+                  <SkuIdentityEditCells
+                    formId={editFormId}
+                    itemCode={r.itemCode}
+                    itemName={r.itemName}
+                    pressureClass={r.pressureClass}
+                    size={r.size}
+                    materialType={r.materialType}
+                  />
                   <td className="px-3 py-2 text-right tabular-nums text-slate-400">
                     {r.onHand.toLocaleString()}
                   </td>
@@ -272,7 +284,7 @@ export function StockPendingBoard({
                     <input
                       name={`qty-${r.id}`}
                       type="number"
-                      min={1}
+                      min={0}
                       value={draftOrPending(r)}
                       onChange={(e) =>
                         setQtyDraft((prev) => ({
@@ -282,36 +294,53 @@ export function StockPendingBoard({
                       }
                       className={wmsControlCompact}
                       aria-label={`${r.itemCode} 수량`}
-                      form={`pending-save-${r.id}`}
+                      form={saveFormId}
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <form
-                      id={`pending-save-${r.id}`}
-                      action={savePendingInboundAction}
-                      className="flex flex-wrap items-center gap-1.5"
-                    >
-                      <input type="hidden" name="itemId" value={r.id} />
-                      <input type="hidden" name="returnTo" value={basePath} />
-                      <input type="hidden" name="quantity" value={draftOrPending(r)} />
-                      <button
-                        type="submit"
-                        className="inline-flex min-h-9 items-center justify-center rounded-md border border-amber-700/80 bg-amber-950/40 px-3 text-xs font-semibold text-amber-100 hover:border-amber-500"
-                        title="입고대기(DB)로 저장 — 보유 수량 증가 없음"
-                      >
-                        대기 저장
-                      </button>
-                      {hasPending ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <form id={editFormId} action={updatePendingStatsRowAction} className="inline-flex">
+                        <input type="hidden" name="itemId" value={r.id} />
+                        <input type="hidden" name="returnTo" value={basePath} />
+                        <input type="hidden" name="quantity" value={draftOrPending(r)} />
                         <button
                           type="submit"
-                          formAction={clearPendingInboundAction}
+                          className="inline-flex min-h-9 items-center justify-center rounded-md border border-sky-700 bg-sky-950/40 px-3 text-xs font-semibold text-sky-100 hover:border-sky-500"
+                          title="압력·사이즈·품번/명칭·대기수량 저장"
+                        >
+                          수정
+                        </button>
+                      </form>
+                      <form id={saveFormId} action={savePendingInboundAction} className="inline-flex">
+                        <input type="hidden" name="itemId" value={r.id} />
+                        <input type="hidden" name="returnTo" value={basePath} />
+                        <input type="hidden" name="quantity" value={draftOrPending(r)} />
+                        <button
+                          type="submit"
+                          className="inline-flex min-h-9 items-center justify-center rounded-md border border-amber-700/80 bg-amber-950/40 px-3 text-xs font-semibold text-amber-100 hover:border-amber-500"
+                          title="대기수량만 저장(신원 유지)"
+                        >
+                          대기 저장
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2">
+                    {hasPending ? (
+                      <form action={clearPendingInboundAction} className="inline-flex">
+                        <input type="hidden" name="itemId" value={r.id} />
+                        <input type="hidden" name="returnTo" value={basePath} />
+                        <button
+                          type="submit"
                           className="inline-flex min-h-9 items-center justify-center rounded-md border border-slate-700 px-2 text-xs text-slate-400 hover:border-red-800 hover:text-red-200"
                           title="대기 취소(재고 변동 없음)"
                         >
                           취소
                         </button>
-                      ) : null}
-                    </form>
+                      </form>
+                    ) : (
+                      <span className="text-[11px] text-slate-600">—</span>
+                    )}
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex min-w-[7rem] flex-wrap items-center gap-1.5">

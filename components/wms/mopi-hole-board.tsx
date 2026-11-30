@@ -2,7 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { completeMopiHoleAction } from '@/lib/wms/actions/mopi-process';
+import {
+  cancelMopiHoleWaitAction,
+  completeMopiHoleAction,
+  updateMopiHoleWaitAction,
+} from '@/lib/wms/actions/mopi-process';
 import {
   YUIL_CATALOG_PRESSURE_CHIPS,
   catalogPressureChipLabel,
@@ -14,7 +18,9 @@ import {
   SkuListFilterPanel,
   type SkuListFilterValues,
 } from '@/components/wms/sku-list-filter-panel';
-import { SkuIdentityCells, SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
+import { wmsControlCompact } from '@/components/wms/wms-form-styles';
 import type { MopiHoleWaitRow } from '@/lib/wms/mopi-queries';
 
 const TABLE_PAGE_SIZE = 80;
@@ -53,6 +59,7 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
     q: '',
   });
   const [liveQ, setLiveQ] = useState('');
+  const [qtyDraft, setQtyDraft] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
 
   const pressure = filters.pressure || 'ALL';
@@ -167,28 +174,82 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
             </div>
           </div>
         ) : null}
-        <table className="w-full min-w-[920px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[1100px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
-              <th className="px-3 py-2 text-right">수량</th>
+              <th className="px-3 py-2 text-right">대기수량</th>
+              <th className="px-3 py-2">수량</th>
               <th className="px-3 py-2">완성품 합류</th>
               <th className="px-3 py-2">지시</th>
+              <th className="px-3 py-2">수정</th>
+              <th className="px-3 py-2">취소</th>
               <th className="px-3 py-2">홀가공완료</th>
             </tr>
           </thead>
           <tbody>
-            {pageRows.map((r) => (
+            {pageRows.map((r) => {
+              const editForm = `hole-edit-${r.orderId}`;
+              const draft =
+                qtyDraft[r.orderId] != null ? qtyDraft[r.orderId] : String(r.quantity);
+              return (
               <tr key={r.orderId} className="border-b border-slate-800/80 align-top">
-                <SkuIdentityCells row={r} />
+                <SkuIdentityEditCells
+                  formId={editForm}
+                  itemCode={r.itemCode}
+                  itemName={r.itemName}
+                  pressureClass={r.pressureClass}
+                  size={r.size}
+                  materialType={r.materialType}
+                />
                 <td className="px-3 py-2 text-right font-semibold tabular-nums text-amber-300">
                   {r.quantity.toLocaleString()}
+                </td>
+                <td className="px-3 py-2">
+                  <input
+                    type="number"
+                    min={1}
+                    value={draft}
+                    onChange={(e) =>
+                      setQtyDraft((prev) => ({ ...prev, [r.orderId]: e.target.value }))
+                    }
+                    className={wmsControlCompact}
+                    aria-label={`${r.itemCode} 홀가공 수량`}
+                    form={editForm}
+                  />
                 </td>
                 <td className="px-3 py-2">
                   <div className="font-mono text-xs text-teal-200">{r.finishedItemCode}</div>
                   <div className="text-[11px] text-slate-500">{r.finishedItemName}</div>
                 </td>
                 <td className="px-3 py-2 font-mono text-xs text-slate-500">{r.orderNo}</td>
+                <td className="px-3 py-2">
+                  <form id={editForm} action={updateMopiHoleWaitAction}>
+                    <input type="hidden" name="orderId" value={r.orderId} />
+                    <input type="hidden" name="returnTo" value="/mopi/hole" />
+                    <input type="hidden" name="quantity" value={draft} />
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-9 items-center rounded-md border border-sky-700 bg-sky-950/40 px-3 text-xs font-semibold text-sky-100 hover:border-sky-500"
+                      title="압력·사이즈·품번/명칭·지시 수량 저장"
+                    >
+                      수정
+                    </button>
+                  </form>
+                </td>
+                <td className="px-3 py-2">
+                  <form action={cancelMopiHoleWaitAction}>
+                    <input type="hidden" name="orderId" value={r.orderId} />
+                    <input type="hidden" name="returnTo" value="/mopi/hole" />
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-9 items-center rounded-md border border-slate-700 px-2 text-xs text-slate-400 hover:border-red-800 hover:text-red-200"
+                      title="홀가공대기 취소 → 공장 가공대기로 수량 복원"
+                    >
+                      취소
+                    </button>
+                  </form>
+                </td>
                 <td className="px-3 py-2">
                   <form action={completeMopiHoleAction}>
                     <input type="hidden" name="orderId" value={r.orderId} />
@@ -203,7 +264,8 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
                   </form>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
         {filtered.length === 0 ? (
