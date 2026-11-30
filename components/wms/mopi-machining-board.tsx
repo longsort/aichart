@@ -2,7 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { completeMopiMachiningAction } from '@/lib/wms/actions/mopi-process';
+import {
+  completeMopiMachiningAction,
+  saveMopiMachiningQtyAction,
+} from '@/lib/wms/actions/mopi-process';
 import {
   YUIL_CATALOG_PRESSURE_CHIPS,
   catalogPressureChipLabel,
@@ -46,7 +49,7 @@ function buildPressureTotals(rows: MopiSkuQueueRow[]): Record<string, number> {
   return totals;
 }
 
-/** 가공대기 — 모피 보유>0 · 가공완료 → 홀가공대기 */
+/** 가공대기 — 공장 모피가공대기 등록(OPEN LOT) · 가공완료 → 홀가공대기 */
 export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
   const [filters, setFilters] = useState<SkuListFilterValues>({
     sort: 'stock',
@@ -56,6 +59,7 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
   });
   const [liveQ, setLiveQ] = useState('');
   const [qtyDraft, setQtyDraft] = useState<Record<string, string>>({});
+  const [waitingOnly, setWaitingOnly] = useState(false);
   const [page, setPage] = useState(1);
 
   const pressure = filters.pressure || 'ALL';
@@ -66,6 +70,7 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
   const filtered = useMemo(() => {
     const q = liveQ.trim();
     const list = rows.filter((r) => {
+      if (waitingOnly && r.onHand <= 0) return false;
       if (size !== 'ALL' && r.size !== size) return false;
       if (
         !itemMatchesCatalogPressure(
@@ -94,7 +99,7 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
       );
     });
     return sortSkuRows(list, sort);
-  }, [rows, liveQ, pressure, size, sort]);
+  }, [rows, liveQ, pressure, size, sort, waitingOnly]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / TABLE_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -105,8 +110,9 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
 
   useEffect(() => {
     setPage(1);
-  }, [liveQ, pressure, size, sort]);
+  }, [liveQ, pressure, size, sort, waitingOnly]);
 
+  const waitingSkuCount = useMemo(() => rows.filter((r) => r.onHand > 0).length, [rows]);
   const onHandTotal = useMemo(() => rows.reduce((s, r) => s + r.onHand, 0), [rows]);
 
   function draftQty(row: MopiSkuQueueRow): string {
@@ -118,22 +124,28 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
     <div className="space-y-3">
       <header className="sticky top-0 z-20 -mx-1 border-b border-slate-700/80 bg-slate-950/95 px-1 py-2 backdrop-blur">
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/mopi/pending" className="text-sm text-slate-400 hover:text-teal-200">
-            모피 입고대기
-          </Link>
-          <span className="text-slate-600">→</span>
-          <span className="text-sm font-semibold text-slate-100">가공대기</span>
+          <span className="text-sm font-semibold text-slate-100">공장 가공대기</span>
           <span className="text-slate-600">→</span>
           <Link href="/mopi/hole" className="text-sm text-slate-400 hover:text-teal-200">
             홀가공대기
           </Link>
           <span className="text-xs text-slate-500">
-            SKU <strong className="tabular-nums text-slate-200">{rows.length.toLocaleString()}</strong>
+            대기 SKU{' '}
+            <strong className="tabular-nums text-amber-300">{waitingSkuCount.toLocaleString()}</strong>
           </span>
           <span className="text-xs text-slate-500">
-            보유 합{' '}
-            <strong className="tabular-nums text-amber-300">{onHandTotal.toLocaleString()}</strong>
+            가공대기 합{' '}
+            <strong className="tabular-nums text-teal-300">{onHandTotal.toLocaleString()}</strong>
           </span>
+          <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+            <input
+              type="checkbox"
+              checked={waitingOnly}
+              onChange={(e) => setWaitingOnly(e.target.checked)}
+              className="rounded border-slate-600"
+            />
+            대기만
+          </label>
         </div>
       </header>
 
@@ -179,58 +191,83 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
             </div>
           </div>
         ) : null}
-        <table className="w-full min-w-[880px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[960px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
-              <th className="px-3 py-2 text-right">모피 보유</th>
+              <th className="px-3 py-2 text-right">가공대기</th>
               <th className="px-3 py-2">완성품</th>
               <th className="px-3 py-2">수량</th>
+              <th className="px-3 py-2">등록</th>
               <th className="px-3 py-2">가공완료</th>
             </tr>
           </thead>
           <tbody>
-            {pageRows.map((r) => (
-              <tr key={r.id} className="border-b border-slate-800/80 align-top">
-                <SkuIdentityCells row={r} />
-                <td className="px-3 py-2 text-right font-semibold tabular-nums text-amber-300">
-                  {r.onHand.toLocaleString()}
-                </td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-400">{r.finishedItemCode}</td>
-                <td className="px-3 py-2">
-                  <input
-                    type="number"
-                    min={1}
-                    max={r.onHand}
-                    value={draftQty(r)}
-                    onChange={(e) => setQtyDraft((prev) => ({ ...prev, [r.id]: e.target.value }))}
-                    className={wmsControlCompact}
-                    aria-label={`${r.itemCode} 가공 수량`}
-                    form={`mopi-mach-${r.id}`}
-                  />
-                </td>
-                <td className="px-3 py-2">
-                  <form id={`mopi-mach-${r.id}`} action={completeMopiMachiningAction}>
-                    <input type="hidden" name="itemId" value={r.id} />
-                    <input type="hidden" name="returnTo" value="/mopi/machining" />
-                    <input type="hidden" name="quantity" value={draftQty(r)} />
-                    <button
-                      type="submit"
-                      disabled={!r.finishedItemId || r.onHand <= 0}
-                      className="inline-flex min-h-9 items-center rounded-md border border-teal-700 bg-teal-900/50 px-3 text-xs font-semibold text-teal-100 hover:border-teal-500 disabled:cursor-not-allowed disabled:opacity-40"
-                      title={r.finishedItemId ? '모피 차감 → 홀가공대기' : '대응 완성품 없음'}
-                    >
-                      가공완료
-                    </button>
-                  </form>
-                </td>
-              </tr>
-            ))}
+            {pageRows.map((r) => {
+              const hasWait = r.onHand > 0;
+              return (
+                <tr key={r.id} className="border-b border-slate-800/80 align-top">
+                  <SkuIdentityCells row={r} />
+                  <td className="px-3 py-2 text-right">
+                    {hasWait ? (
+                      <span className="font-semibold tabular-nums text-amber-300">
+                        {r.onHand.toLocaleString()}
+                      </span>
+                    ) : (
+                      <span className="tabular-nums text-slate-600">—</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs text-slate-400">{r.finishedItemCode}</td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="number"
+                      min={0}
+                      value={draftQty(r)}
+                      onChange={(e) => setQtyDraft((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                      className={wmsControlCompact}
+                      aria-label={`${r.itemCode} 수량`}
+                      form={`mopi-reg-${r.id}`}
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    <form id={`mopi-reg-${r.id}`} action={saveMopiMachiningQtyAction}>
+                      <input type="hidden" name="itemId" value={r.id} />
+                      <input type="hidden" name="returnTo" value="/mopi/machining" />
+                      <input type="hidden" name="quantity" value={draftQty(r)} />
+                      <button
+                        type="submit"
+                        className="inline-flex min-h-9 items-center rounded-md border border-amber-700/80 bg-amber-950/40 px-3 text-xs font-semibold text-amber-100 hover:border-amber-500"
+                        title="공장 가공대기로 등록 (완성품 입고대기·압력통계와 무관)"
+                      >
+                        등록
+                      </button>
+                    </form>
+                  </td>
+                  <td className="px-3 py-2">
+                    <form action={completeMopiMachiningAction}>
+                      <input type="hidden" name="itemId" value={r.id} />
+                      <input type="hidden" name="returnTo" value="/mopi/machining" />
+                      <input type="hidden" name="quantity" value={draftQty(r)} />
+                      <button
+                        type="submit"
+                        disabled={!r.finishedItemId || !hasWait}
+                        className="inline-flex min-h-9 items-center rounded-md border border-teal-700 bg-teal-900/50 px-3 text-xs font-semibold text-teal-100 hover:border-teal-500 disabled:cursor-not-allowed disabled:opacity-40"
+                        title={r.finishedItemId ? '모피 차감 → 홀가공대기' : '대응 완성품 없음'}
+                      >
+                        가공완료
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {filtered.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-slate-500">
-            {rows.length === 0 ? '가공대기 모피가 없습니다. 먼저 모피 입고완료 하세요.' : '필터에 맞는 행이 없습니다.'}
+            {waitingOnly
+              ? '공장 가공대기 모피가 없습니다. 수량 입력 후 등록하세요.'
+              : '필터에 맞는 행이 없습니다.'}
           </p>
         ) : null}
       </section>

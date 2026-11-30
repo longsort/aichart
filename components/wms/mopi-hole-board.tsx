@@ -110,12 +110,8 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
     <div className="space-y-3">
       <header className="sticky top-0 z-20 -mx-1 border-b border-slate-700/80 bg-slate-950/95 px-1 py-2 backdrop-blur">
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/mopi/pending" className="text-sm text-slate-400 hover:text-teal-200">
-            모피 입고대기
-          </Link>
-          <span className="text-slate-600">→</span>
           <Link href="/mopi/machining" className="text-sm text-slate-400 hover:text-teal-200">
-            가공대기
+            공장 가공대기
           </Link>
           <span className="text-slate-600">→</span>
           <span className="text-sm font-semibold text-slate-100">홀가공대기</span>
@@ -212,7 +208,7 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
         </table>
         {filtered.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-slate-500">
-            {rows.length === 0 ? '홀가공대기 없음. 가공대기에서 가공완료 하세요.' : '필터에 맞는 행이 없습니다.'}
+            {rows.length === 0 ? '홀가공대기 없음. 공장 가공대기에서 가공완료 하세요.' : '필터에 맞는 행이 없습니다.'}
           </p>
         ) : null}
       </section>

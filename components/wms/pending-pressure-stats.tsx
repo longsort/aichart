@@ -39,7 +39,7 @@ export async function PendingPressureStats({
         <div>
           <h1 className="text-lg font-semibold text-slate-100">입고대기 · 압력 통계</h1>
           <p className="mt-1 text-xs text-slate-500">
-            행 수정(압력·사이즈·품번/명칭·대기) · 입고완료 · 대기 취소 · 되돌리기
+            완성품(304/316) 입고대기만 · 공장 가공대기(모피)는 제외 · 행 수정 · 입고완료 · 대기 취소
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -48,6 +48,12 @@ export async function PendingPressureStats({
             className="inline-flex min-h-9 items-center rounded-md border border-slate-600 bg-slate-900 px-3 text-xs text-slate-200 hover:border-teal-600"
           >
             입고대기로
+          </Link>
+          <Link
+            href="/mopi/machining"
+            className="inline-flex min-h-9 items-center rounded-md border border-amber-800/70 bg-amber-950/30 px-3 text-xs text-amber-100 hover:border-amber-600"
+          >
+            공장 가공대기
           </Link>
         </div>
       </header>

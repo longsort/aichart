@@ -24,8 +24,7 @@ import {
 const NAV = [
   { href: '/dashboard', label: '재고현황', icon: ClipboardList },
   { href: '/stock/pending', label: '입고대기', icon: ArrowDownToLine },
-  { href: '/mopi/pending', label: '모피 입고대기', icon: ArrowDownToLine },
-  { href: '/mopi/machining', label: '가공대기', icon: Hammer },
+  { href: '/mopi/machining', label: '공장 가공대기', icon: Hammer },
   { href: '/mopi/hole', label: '홀가공대기', icon: CircleDot },
   { href: '/items', label: '품목마스터', icon: Package },
   { href: '/inventory', label: 'LOT 상세', icon: Boxes },
