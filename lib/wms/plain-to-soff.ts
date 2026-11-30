@@ -35,22 +35,36 @@ export type PlainToSoffMergeResult = {
 
 type Tx = Prisma.TransactionClient;
 
-async function onHandOf(
-  db: Tx | PrismaClient,
-  itemId: string,
-): Promise<number> {
-  const lots = await db.inventoryLot.findMany({
-    where: {
-      itemId,
-      status: { notIn: [InventoryLotStatus.SHIPPED, InventoryLotStatus.DEFECT] },
-    },
-    select: { quantity: true },
-  });
-  return lots.reduce((s, l) => s + l.quantity, 0);
+const USABLE_LOT_STATUSES: InventoryLotStatus[] = [
+  InventoryLotStatus.NORMAL,
+  InventoryLotStatus.WAIT_INSPECTION,
+  InventoryLotStatus.PROCESSING,
+  InventoryLotStatus.HOLD,
+];
+
+const ID_CHUNK = 80;
+
+async function sumOnHandByItemIds(
+  prisma: PrismaClient,
+  itemIds: string[],
+): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  for (let i = 0; i < itemIds.length; i += ID_CHUNK) {
+    const chunk = itemIds.slice(i, i + ID_CHUNK);
+    const lots = await prisma.inventoryLot.findMany({
+      where: { itemId: { in: chunk }, status: { in: USABLE_LOT_STATUSES } },
+      select: { itemId: true, quantity: true },
+    });
+    for (const l of lots) {
+      map.set(l.itemId, (map.get(l.itemId) || 0) + l.quantity);
+    }
+  }
+  return map;
 }
 
 /**
  * 목록: isActive plain F-304/316 (FACE 없음) + SOFF twin 존재.
+ * (SQLite P2029 회피: nested notIn 금지, 청크 in-status)
  */
 export async function listPlainToSoffPairs(
   prisma: PrismaClient,
@@ -60,19 +74,10 @@ export async function listPlainToSoffPairs(
       isActive: true,
       OR: [{ itemCode: { startsWith: 'F-304-' } }, { itemCode: { startsWith: 'F-316-' } }],
     },
-    select: {
-      id: true,
-      itemCode: true,
-      pendingInbound: { select: { quantity: true } },
-      _count: { select: { stockMoves: true } },
-      lots: {
-        where: { status: { notIn: [InventoryLotStatus.SHIPPED, InventoryLotStatus.DEFECT] } },
-        select: { quantity: true },
-      },
-    },
+    select: { id: true, itemCode: true },
   });
   const byCode = new Map(items.map((i) => [i.itemCode, i]));
-  // also need inactive? twin should exist — load all SOFF codes
+
   const soffItems = await prisma.item.findMany({
     where: { itemCode: { contains: '-SOFF-' } },
     select: { id: true, itemCode: true },
@@ -81,7 +86,12 @@ export async function listPlainToSoffPairs(
     soffItems.filter((i) => i.itemCode.startsWith('F-')).map((i) => [i.itemCode, i]),
   );
 
-  const pairs: PlainToSoffPair[] = [];
+  const candidatePlains: Array<{
+    plainId: string;
+    plainCode: string;
+    soffId: string;
+    soffCode: string;
+  }> = [];
   const skippedNoTwin: string[] = [];
   for (const it of items) {
     const soffCode = plainFinishedToSoffCode(it.itemCode);
@@ -91,16 +101,40 @@ export async function listPlainToSoffPairs(
       skippedNoTwin.push(it.itemCode);
       continue;
     }
-    pairs.push({
+    candidatePlains.push({
       plainId: it.id,
       plainCode: it.itemCode,
       soffId: twin.id,
       soffCode: twin.itemCode || soffCode,
-      plainOnHand: it.lots.reduce((s, l) => s + l.quantity, 0),
-      plainPending: it.pendingInbound?.quantity ?? 0,
-      plainMoves: it._count.stockMoves,
     });
   }
+
+  const plainIds = candidatePlains.map((p) => p.plainId);
+  const onHand = await sumOnHandByItemIds(prisma, plainIds);
+
+  const pendingMap = new Map<string, number>();
+  const moveCount = new Map<string, number>();
+  for (let i = 0; i < plainIds.length; i += ID_CHUNK) {
+    const chunk = plainIds.slice(i, i + ID_CHUNK);
+    const pendings = await prisma.pendingInbound.findMany({
+      where: { itemId: { in: chunk } },
+      select: { itemId: true, quantity: true },
+    });
+    for (const p of pendings) pendingMap.set(p.itemId, p.quantity);
+    const moves = await prisma.stockMove.groupBy({
+      by: ['itemId'],
+      where: { itemId: { in: chunk } },
+      _count: { _all: true },
+    });
+    for (const m of moves) moveCount.set(m.itemId, m._count._all);
+  }
+
+  const pairs: PlainToSoffPair[] = candidatePlains.map((p) => ({
+    ...p,
+    plainOnHand: onHand.get(p.plainId) || 0,
+    plainPending: pendingMap.get(p.plainId) || 0,
+    plainMoves: moveCount.get(p.plainId) || 0,
+  }));
   return { pairs, skippedNoTwin };
 }
 
@@ -313,7 +347,5 @@ export async function mergePlainFinishedIntoSoff(
     });
   }
 
-  // 검증용 — 병합 후 on-hand 합은 호출측에서 확인
-  void onHandOf;
   return result;
 }
