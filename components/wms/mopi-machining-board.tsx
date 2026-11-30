@@ -124,11 +124,7 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
     <div className="space-y-3">
       <header className="sticky top-0 z-20 -mx-1 border-b border-slate-700/80 bg-slate-950/95 px-1 py-2 backdrop-blur">
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/mopi/pending" className="text-sm text-slate-400 hover:text-teal-200">
-            모피 입고대기
-          </Link>
-          <span className="text-slate-600">→</span>
-          <span className="text-sm font-semibold text-slate-100">가공대기</span>
+          <span className="text-sm font-semibold text-slate-100">공장 가공대기</span>
           <span className="text-slate-600">→</span>
           <Link href="/mopi/hole" className="text-sm text-slate-400 hover:text-teal-200">
             홀가공대기
@@ -241,7 +237,7 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
                       <button
                         type="submit"
                         className="inline-flex min-h-9 items-center rounded-md border border-amber-700/80 bg-amber-950/40 px-3 text-xs font-semibold text-amber-100 hover:border-amber-500"
-                        title="공장 모피가공대기로 등록 (입고대기·압력통계와 무관)"
+                        title="공장 가공대기로 등록 (완성품 입고대기·압력통계와 무관)"
                       >
                         등록
                       </button>
@@ -270,7 +266,7 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
         {filtered.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-slate-500">
             {waitingOnly
-              ? '가공대기 모피가 없습니다. 수량 입력 후 등록하세요.'
+              ? '공장 가공대기 모피가 없습니다. 수량 입력 후 등록하세요.'
               : '필터에 맞는 행이 없습니다.'}
           </p>
         ) : null}

@@ -6,7 +6,7 @@ import { requireInventoryAuth } from '@/lib/wms/requireInventoryAuth';
 
 type Search = { err?: string; ok?: string; face?: string };
 
-/** 가공대기 — 입고된 모피 · 가공완료 → 홀가공대기 */
+/** 공장 가공대기 — 모피 공장가공 등록 · 가공완료 → 홀가공대기 */
 export default async function MopiMachiningPage({ searchParams }: { searchParams: Promise<Search> }) {
   requireInventoryAuth();
   const sp = await searchParams;
@@ -19,8 +19,8 @@ export default async function MopiMachiningPage({ searchParams }: { searchParams
   return (
     <>
       <WmsPageHeader
-        title="가공대기"
-        subtitle="공장 모피가공대기 등록 → 가공완료 시 홀가공대기 (입고대기·압력통계와 분리)"
+        title="공장 가공대기"
+        subtitle="공장모피가공대기 등록 → 가공완료 시 홀가공대기 (완성품 입고대기·압력통계와 분리)"
       />
       {err ? (
         <p className="mb-3 rounded-md border border-red-800/60 bg-red-950/40 px-3 py-2 text-sm text-red-200">{err}</p>
