@@ -46,7 +46,7 @@ export async function PendingPressureStats({
     ]);
 
   const items = sortSkuRows(
-    itemsRaw.map((it) => ({ ...it, onHand: it.quantity })),
+    itemsRaw.map((it) => ({ ...it, sortQty: it.quantity })),
     arraySort === 'qty' ? 'qty' : 'size',
   );
   const stats =
@@ -64,7 +64,7 @@ export async function PendingPressureStats({
         <div>
           <h1 className="text-lg font-semibold text-slate-100">입고대기 · 압력 통계</h1>
           <p className="mt-1 text-xs text-slate-500">
-            완성품(304/316) 입고대기만 · 공장 가공대기(모피)는 제외 · 행 수정 · 입고완료 · 대기 취소
+            완성품(304/316) 입고대기만 · 대기수량·기존보유·총보유 · 행 수정 · 입고완료 · 대기 취소
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -179,13 +179,15 @@ export async function PendingPressureStats({
             />
           </section>
           <section className="overflow-x-auto rounded-lg border border-slate-700">
-            <table className="w-full min-w-[980px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-700 bg-slate-900/90 text-xs uppercase tracking-wide text-slate-400">
                   <th className="px-2 py-2">압력</th>
                   <th className="px-2 py-2">사이즈</th>
                   <th className="px-2 py-2">품번 / 명칭</th>
                   <th className="px-2 py-2 text-right">대기수량</th>
+                  <th className="px-2 py-2 text-right">기존보유</th>
+                  <th className="px-2 py-2 text-right">총보유</th>
                   <th className="px-2 py-2">저장</th>
                   <th className="px-2 py-2">입고완료</th>
                   <th className="px-2 py-2">대기 취소</th>
@@ -257,6 +259,12 @@ export async function PendingPressureStats({
                           aria-label={`${it.itemCode} 대기수량`}
                           required
                         />
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums text-slate-300">
+                        {it.onHand.toLocaleString()}
+                      </td>
+                      <td className="px-2 py-2 text-right font-semibold tabular-nums text-teal-200">
+                        {it.totalHeld.toLocaleString()}
                       </td>
                       <td className="px-2 py-2">
                         <button
