@@ -32,13 +32,25 @@ assert.equal(qty[0], 'B'); // 5
 assert.equal(qty[1], 'C'); // 2
 
 const size = sortSkuRows(rows, 'size').map((r) => r.itemCode);
-assert.equal(size[0], 'C'); // 15A first
-assert.ok(size.indexOf('C') < size.indexOf('B'));
+assert.equal(size[0], 'C'); // 보유중 15A first
+assert.equal(size[1], 'B'); // 보유중 50A
+assert.ok(size.indexOf('B') < size.indexOf('A')); // 0재고는 아래
+assert.ok(size.indexOf('B') < size.indexOf('D'));
 
 const pressure = sortSkuRows(rows, 'pressure').map((r) => r.itemCode);
-// 10K before 20K
+// 보유중(10K) 먼저, 0재고(20K/10K)는 아래
 assert.ok(pressure.indexOf('B') < pressure.indexOf('A'));
 assert.ok(pressure.indexOf('C') < pressure.indexOf('A'));
+assert.ok(pressure.indexOf('B') < pressure.indexOf('D'));
+
+// 수량순 + sortQty (대기) — 1차는 여전히 onHand>0
+const pendingish = [
+  { itemCode: 'P0', size: '50A', pressureClass: '10K', onHand: 0, sortQty: 99 },
+  { itemCode: 'P1', size: '15A', pressureClass: '10K', onHand: 3, sortQty: 1 },
+  { itemCode: 'P2', size: '50A', pressureClass: '10K', onHand: 1, sortQty: 50 },
+];
+const byPendingQty = sortSkuRows(pendingish, 'qty').map((r) => r.itemCode);
+assert.deepEqual(byPendingQty, ['P2', 'P1', 'P0']); // 보유중 먼저(onHand desc via sortQty), 0재고 마지막
 
 const held = [
   { size: '50A', onHandTotal: 10 },

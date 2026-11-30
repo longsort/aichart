@@ -18,6 +18,7 @@ import {
   SkuListFilterPanel,
   type SkuListFilterValues,
 } from '@/components/wms/sku-list-filter-panel';
+import { SkuHeaderSort } from '@/components/wms/sku-header-sort';
 import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
 import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
@@ -144,7 +145,7 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
         pressureTotals={pressureTotals}
         showMaterial={false}
         showFace={false}
-        showSort
+        showSort={false}
         skuCount={filtered.length}
       />
 
@@ -178,7 +179,11 @@ export function MopiHoleBoard({ rows }: { rows: MopiHoleWaitRow[] }) {
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
-              <th className="px-3 py-2 text-right">대기수량</th>
+              <SkuHeaderSort
+                label="대기수량"
+                sort={sort}
+                onSelect={(mode) => setFilters((prev) => ({ ...prev, sort: mode }))}
+              />
               <th className="px-3 py-2">수량</th>
               <th className="px-3 py-2">완성품 합류</th>
               <th className="px-3 py-2">지시</th>

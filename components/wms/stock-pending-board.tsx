@@ -14,7 +14,9 @@ import type { MaterialFilter } from '@/lib/wms/material';
 import type { FaceFilter } from '@/lib/wms/flange-face';
 import { matchesSkuQuickSearch } from '@/lib/wms/sku-quick-search';
 import { sortSkuRows, type SkuSortMode } from '@/lib/wms/sku-list-sort';
+import { buildSkuFilterHref } from '@/lib/wms/sku-filter-query';
 import { SkuListFilterPanel } from '@/components/wms/sku-list-filter-panel';
+import { SkuHeaderSort } from '@/components/wms/sku-header-sort';
 import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
 import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
@@ -105,7 +107,15 @@ export function StockPendingBoard({
     );
   }, [rows, liveQ]);
 
-  const sorted = useMemo(() => sortSkuRows(filtered, sort), [filtered, sort]);
+  /** 1차 보유중(onHand>0) · 2차키; 수량순은 대기수량(sortQty) */
+  const sorted = useMemo(
+    () =>
+      sortSkuRows(
+        filtered.map((r) => ({ ...r, sortQty: r.pendingQty })),
+        sort,
+      ),
+    [filtered, sort],
+  );
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / TABLE_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -193,6 +203,7 @@ export function StockPendingBoard({
         pressureLabels={pressureLabels}
         showMaterial={showMaterialChips}
         showFace={showFaceChips}
+        showSort={false}
         onLiveQueryChange={setLiveQ}
         liveSearchNav="history"
         skuCount={sorted.length}
@@ -244,8 +255,22 @@ export function StockPendingBoard({
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
-              <th className="px-3 py-2 text-right">보유</th>
-              <th className="px-3 py-2 text-right">대기</th>
+              <SkuHeaderSort
+                label="보유"
+                secondaryLabel="대기"
+                colSpan={2}
+                sort={sort}
+                hrefFor={(mode) =>
+                  buildSkuFilterHref(basePath, {
+                    material,
+                    face,
+                    sort: mode,
+                    pressure,
+                    size,
+                    q: liveQ,
+                  })
+                }
+              />
               <th className="px-3 py-2">수량</th>
               <th className="px-3 py-2">수정·저장</th>
               <th className="px-3 py-2">취소</th>

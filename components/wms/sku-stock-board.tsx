@@ -31,6 +31,8 @@ import {
   type SkuSortMode,
 } from '@/lib/wms/sku-list-sort';
 import { SkuSortChips } from '@/components/wms/sku-sort-chips';
+import { SkuHeaderSort } from '@/components/wms/sku-header-sort';
+import { buildSkuFilterHref } from '@/lib/wms/sku-filter-query';
 
 function buildHref(
   pressure: string,
@@ -529,6 +531,7 @@ export function SkuStockBoard({
         pressureTotals={pressureTotals}
         pressureLabels={pressureLabels}
         preserveExtra={filterPreserveExtra}
+        showSort={false}
         liveSearchNav="router"
         skuCount={skuCount}
       />
@@ -571,7 +574,21 @@ export function SkuStockBoard({
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
               <th className="px-3 py-2">수정</th>
-              <th className="px-3 py-2 text-right">보유</th>
+              <SkuHeaderSort
+                label="보유"
+                sort={sort}
+                hrefFor={(mode) =>
+                  buildSkuFilterHref('/dashboard', {
+                    material,
+                    face,
+                    sort: mode,
+                    pressure,
+                    size,
+                    q: searchQ,
+                    extra: filterPreserveExtra,
+                  })
+                }
+              />
               <th className="px-3 py-2">긴급/주의</th>
               <th className="px-3 py-2">입고</th>
               <th className="px-3 py-2">출고</th>

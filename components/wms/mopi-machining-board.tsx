@@ -19,6 +19,7 @@ import {
   SkuListFilterPanel,
   type SkuListFilterValues,
 } from '@/components/wms/sku-list-filter-panel';
+import { SkuHeaderSort } from '@/components/wms/sku-header-sort';
 import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
 import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
@@ -164,7 +165,7 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
         pressureTotals={pressureTotals}
         showMaterial={false}
         showFace={false}
-        showSort
+        showSort={false}
         skuCount={filtered.length}
       />
 
@@ -198,7 +199,11 @@ export function MopiMachiningBoard({ rows }: { rows: MopiSkuQueueRow[] }) {
           <thead>
             <tr className="border-b border-slate-700 bg-slate-900/90 text-xs font-medium uppercase tracking-wide text-slate-400">
               <SkuIdentityHeaders />
-              <th className="px-3 py-2 text-right">가공대기</th>
+              <SkuHeaderSort
+                label="가공대기"
+                sort={sort}
+                onSelect={(mode) => setFilters((prev) => ({ ...prev, sort: mode }))}
+              />
               <th className="px-3 py-2">완성품</th>
               <th className="px-3 py-2">수량</th>
               <th className="px-3 py-2">수정·등록</th>
