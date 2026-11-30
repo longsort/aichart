@@ -577,17 +577,44 @@ export function SkuStockBoard({
               <SkuHeaderSort
                 label="보유"
                 sort={sort}
-                hrefFor={(mode) =>
-                  buildSkuFilterHref('/dashboard', {
+                hrefByMode={{
+                  stock: buildSkuFilterHref('/dashboard', {
                     material,
                     face,
-                    sort: mode,
+                    sort: 'stock',
                     pressure,
                     size,
                     q: searchQ,
                     extra: filterPreserveExtra,
-                  })
-                }
+                  }),
+                  size: buildSkuFilterHref('/dashboard', {
+                    material,
+                    face,
+                    sort: 'size',
+                    pressure,
+                    size,
+                    q: searchQ,
+                    extra: filterPreserveExtra,
+                  }),
+                  qty: buildSkuFilterHref('/dashboard', {
+                    material,
+                    face,
+                    sort: 'qty',
+                    pressure,
+                    size,
+                    q: searchQ,
+                    extra: filterPreserveExtra,
+                  }),
+                  pressure: buildSkuFilterHref('/dashboard', {
+                    material,
+                    face,
+                    sort: 'pressure',
+                    pressure,
+                    size,
+                    q: searchQ,
+                    extra: filterPreserveExtra,
+                  }),
+                }}
               />
               <th className="px-3 py-2">긴급/주의</th>
               <th className="px-3 py-2">입고</th>

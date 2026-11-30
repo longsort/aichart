@@ -16,13 +16,17 @@ import {
 export function SkuHeaderSort({
   sort,
   hrefFor,
+  hrefByMode,
   onSelect,
   label = '보유',
   secondaryLabel,
   colSpan,
 }: {
   sort: SkuSortMode;
+  /** 클라이언트 보드에서만 — 서버 컴포넌트에서는 hrefByMode 사용 */
   hrefFor?: (mode: SkuSortMode) => string;
+  /** 서버→클라이언트 직렬화 가능 (함수 prop 금지) */
+  hrefByMode?: Partial<Record<SkuSortMode, string>>;
   onSelect?: (mode: SkuSortMode) => void;
   /** 주 헤더 라벨 (보유) */
   label?: string;
@@ -31,6 +35,11 @@ export function SkuHeaderSort({
   /** 보유+대기처럼 본문 열이 둘일 때 */
   colSpan?: number;
 }) {
+  function hrefOf(mode: SkuSortMode): string {
+    if (hrefByMode && hrefByMode[mode]) return hrefByMode[mode] as string;
+    if (hrefFor) return hrefFor(mode);
+    return '#';
+  }
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLTableCellElement>(null);
   const menuId = useId();
@@ -114,7 +123,7 @@ export function SkuHeaderSort({
             return (
               <Link
                 key={mode}
-                href={hrefFor ? hrefFor(mode) : '#'}
+                href={hrefOf(mode)}
                 role="option"
                 aria-selected={active}
                 className={className}
