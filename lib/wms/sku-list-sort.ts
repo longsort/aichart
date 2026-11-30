@@ -13,7 +13,9 @@ export type SkuSortMode = (typeof SKU_SORT_MODES)[number];
 
 export type SkuSortableRow = {
   onHand?: number;
-  quantity?: number; // hole-wait 등
+  quantity?: number; // hole-wait · 대기 등
+  /** 수량순에 쓸 값(없으면 onHand→quantity). 보유우선 1차키는 항상 onHand(없으면 quantity). */
+  sortQty?: number;
   pressureClass?: string | null;
   size?: string | null;
   itemCode?: string | null;
@@ -51,7 +53,19 @@ export function skuSortLabel(mode: SkuSortMode): string {
   return '기본(보유우선)';
 }
 
+/** 보유중 여부 — onHand 우선, 없으면 quantity (홀/대기 큐) */
+function stockPresence(r: SkuSortableRow): 0 | 1 {
+  const n =
+    typeof r.onHand === 'number'
+      ? r.onHand
+      : typeof r.quantity === 'number'
+        ? r.quantity
+        : 0;
+  return n > 0 ? 0 : 1;
+}
+
 function qtyOf(r: SkuSortableRow): number {
+  if (typeof r.sortQty === 'number') return r.sortQty;
   if (typeof r.onHand === 'number') return r.onHand;
   if (typeof r.quantity === 'number') return r.quantity;
   return 0;
@@ -94,12 +108,18 @@ function compareBase(a: SkuSortableRow, b: SkuSortableRow): number {
 
 /**
  * 정렬 비교자.
- * - stock(기본): 보유>0 먼저 → 사이즈·압력·품번
- * - size: 작은 A(사이즈) 오름차순 → 수량·품번
- * - qty: 수량 내림차순 → 사이즈·품번
- * - pressure: 압력 카탈로그 순 → 사이즈·품번
+ * 1차키(항상): 보유중(onHand>0, 없으면 quantity>0) → 그 다음 0재고.
+ * 2차키(선택 모드, 보유중 그룹·0재고 그룹 각각):
+ * - stock(기본): 수량 내림 → 사이즈·압력·품번
+ * - size: 작은 A 오름 → 수량·압력·품번
+ * - qty: 수량 내림 → 사이즈·품번
+ * - pressure: 압력 카탈로그 순 → 사이즈·수량·품번
  */
 export function compareSkuRows(a: SkuSortableRow, b: SkuSortableRow, mode: SkuSortMode): number {
+  const aStock = stockPresence(a);
+  const bStock = stockPresence(b);
+  if (aStock !== bStock) return aStock - bStock;
+
   if (mode === 'size') {
     const bySize = compareNominalSize(String(a.size || ''), String(b.size || ''));
     if (bySize !== 0) return bySize;
@@ -123,10 +143,7 @@ export function compareSkuRows(a: SkuSortableRow, b: SkuSortableRow, mode: SkuSo
     if (byQty !== 0) return byQty;
     return compareCode(a.itemCode, b.itemCode);
   }
-  // stock first
-  const aStock = qtyOf(a) > 0 ? 0 : 1;
-  const bStock = qtyOf(b) > 0 ? 0 : 1;
-  if (aStock !== bStock) return aStock - bStock;
+  // stock (기본·보유우선 2차)
   const byQty = qtyOf(b) - qtyOf(a);
   if (byQty !== 0) return byQty;
   return compareBase(a, b);
