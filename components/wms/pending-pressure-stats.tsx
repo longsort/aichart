@@ -13,6 +13,7 @@ import {
   listPendingPressureStats,
   mapUndoableReceiveQtyByItemId,
 } from '@/lib/wms/pending-inbound';
+import { itemCodeFaceInputClass } from '@/lib/wms/flange-face';
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
 
 /**
@@ -194,7 +195,7 @@ export async function PendingPressureStats({
                             name="itemCode"
                             type="text"
                             defaultValue={it.itemCode}
-                            className={`${wmsControlCompact} font-mono text-xs text-slate-100`}
+                            className={`${wmsControlCompact} font-mono text-xs ${itemCodeFaceInputClass(it.itemCode, it.itemName)}`}
                             aria-label={`${it.itemCode} 품번`}
                             required
                           />

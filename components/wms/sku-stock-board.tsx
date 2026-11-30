@@ -21,7 +21,7 @@ import { wmsControlCompact, wmsLabel } from '@/components/wms/wms-form-styles';
 import { PressureOpenChip } from '@/components/wms/pressure-open-chip';
 import { BandSummaryOpenCard } from '@/components/wms/band-summary-open-card';
 import { SkuListFilterPanel } from '@/components/wms/sku-list-filter-panel';
-import { SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
+import { ItemCodeWithFaceColor, SkuIdentityHeaders } from '@/components/wms/sku-identity-cells';
 import { SkuIdentityEditCells } from '@/components/wms/sku-identity-edit-cells';
 import type { MaterialFilter } from '@/lib/wms/material';
 import type { FaceFilter } from '@/lib/wms/flange-face';
@@ -396,7 +396,13 @@ export function SkuStockBoard({
                       <td className="px-2 py-1.5 font-semibold text-sky-200">{r.size || '—'}</td>
                       <td className="px-2 py-1.5">
                         <div className="text-slate-100">{r.itemName}</div>
-                        <div className="font-mono text-[11px] text-slate-500">{r.itemCode}</div>
+                        <div className="text-[11px]">
+                          <ItemCodeWithFaceColor
+                            itemCode={r.itemCode}
+                            materialType={r.materialType}
+                            className="opacity-90"
+                          />
+                        </div>
                       </td>
                       <td className={`px-2 py-1.5 text-right tabular-nums ${bandTextClass(r.band)}`}>
                         {r.onHand.toLocaleString()}

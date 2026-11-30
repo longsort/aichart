@@ -1,19 +1,25 @@
 import Link from 'next/link';
 import {
+  FLANGE_FACE_TEXT_CLASS,
   FLANGE_FACE_TYPES,
   faceChipLabel,
   faceTypeTitle,
   type FaceFilter,
+  type FlangeFaceType,
 } from '@/lib/wms/flange-face';
 
-function chipClass(active: boolean) {
-  return active
-    ? 'inline-flex min-h-8 items-center rounded-md bg-teal-700 px-2.5 text-xs font-semibold text-white'
-    : 'inline-flex min-h-8 items-center rounded-md border border-slate-600 bg-slate-900 px-2.5 text-xs text-slate-200 hover:border-teal-600 hover:text-teal-200';
+function chipClass(active: boolean, key: FaceFilter) {
+  if (active) {
+    return 'inline-flex min-h-8 items-center rounded-md bg-teal-700 px-2.5 text-xs font-semibold text-white';
+  }
+  const faceTint =
+    key !== 'ALL' ? FLANGE_FACE_TEXT_CLASS[key as FlangeFaceType] : 'text-slate-200';
+  return `inline-flex min-h-8 items-center rounded-md border border-slate-600 bg-slate-900 px-2.5 text-xs ${faceTint} hover:border-teal-600`;
 }
 
 /**
  * 면·형식 필터 칩 — 전체 | SOFF | SORF | BLFF | BLRF (`?face=`).
+ * 비활성 칩 라벨만 FACE 색 (배지 추가 없음).
  */
 export function FaceFilterChips({
   face,
@@ -36,7 +42,7 @@ export function FaceFilterChips({
           <Link
             key={key}
             href={hrefFor(key)}
-            className={chipClass(face === key)}
+            className={chipClass(face === key, key)}
             title={key === 'ALL' ? '전체 면·형식' : faceTypeTitle(key)}
           >
             {label}

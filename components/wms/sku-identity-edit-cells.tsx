@@ -1,5 +1,6 @@
 import { wmsControlCompact } from '@/components/wms/wms-form-styles';
 import { isScs316 } from '@/lib/wms/material';
+import { itemCodeFaceInputClass } from '@/lib/wms/flange-face';
 
 /** 압력·사이즈·품번/명칭 입력 3열 — form={formId}로 외부 폼에 연결 */
 export function SkuIdentityEditCells({
@@ -18,6 +19,10 @@ export function SkuIdentityEditCells({
   materialType?: string | null;
 }) {
   const red = isScs316(materialType);
+  const codeClass = itemCodeFaceInputClass(itemCode, itemName, {
+    materialType,
+    is316: red,
+  });
   return (
     <>
       <td className="px-2 py-2">
@@ -49,7 +54,7 @@ export function SkuIdentityEditCells({
             name="itemCode"
             type="text"
             defaultValue={itemCode}
-            className={`${wmsControlCompact} font-mono text-xs ${red ? 'text-red-200' : 'text-slate-100'}`}
+            className={`${wmsControlCompact} font-mono text-xs ${codeClass}`}
             aria-label={`${itemCode} 품번`}
             required
           />

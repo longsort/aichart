@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 import { isScs316 } from '@/lib/wms/material';
 import { catalogPressureChipLabel } from '@/lib/wms/yuil-catalog-filters';
+import {
+  flangeFaceTextClass,
+  splitItemCodeByFace,
+} from '@/lib/wms/flange-face';
 
 /** 재고현황·입고대기 표 공통 — 압력 / 사이즈 / 품번·명칭 */
 export type SkuIdentityFields = {
@@ -24,8 +28,39 @@ export function SkuIdentityHeaders() {
 }
 
 /**
+ * 품번 표시 — FACE 토큰(SOFF/SORF/BLFF/BLRF)만 색, 본체는 316 빨강 / 모피 amber / 기본 slate.
+ * 배지·칩 없음.
+ */
+export function ItemCodeWithFaceColor({
+  itemCode,
+  materialType,
+  className = '',
+}: {
+  itemCode: string;
+  materialType?: string | null;
+  className?: string;
+}) {
+  const red = isScs316(materialType);
+  const isMopi = String(itemCode || '').startsWith('M-');
+  const base = red ? 'text-red-300' : isMopi ? 'text-amber-200/90' : 'text-slate-100';
+  const { face, before, faceToken, after } = splitItemCodeByFace(itemCode);
+
+  if (!face || !faceToken) {
+    return <span className={`font-mono ${base} ${className}`}>{itemCode || '—'}</span>;
+  }
+
+  return (
+    <span className={`font-mono ${base} ${className}`}>
+      {before}
+      <span className={`${flangeFaceTextClass(face)} font-semibold`}>{faceToken}</span>
+      {after}
+    </span>
+  );
+}
+
+/**
  * 셀 3열 — 304: teal/sky · 316: 빨강(배지 없이 텍스트만).
- * metaExtra: 재고현황 긴급/주의 적용값 등 추가 한 줄.
+ * 품번 FACE 토큰 색 구분. metaExtra: 긴급/주의 적용값 등.
  */
 export function SkuIdentityCells({
   row,
@@ -48,7 +83,9 @@ export function SkuIdentityCells({
         {row.size || '—'}
       </td>
       <td className="px-3 py-2">
-        <div className={`font-mono ${red ? 'text-red-300' : 'text-slate-100'}`}>{row.itemCode}</div>
+        <div>
+          <ItemCodeWithFaceColor itemCode={row.itemCode} materialType={row.materialType} />
+        </div>
         <div className={`text-xs ${red ? 'text-red-300/80' : 'text-slate-400'}`}>{row.itemName}</div>
         {metaBits || metaExtra ? (
           <div className={`text-[11px] ${red ? 'text-red-400/70' : 'text-slate-500'}`}>
