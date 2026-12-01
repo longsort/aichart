@@ -206,13 +206,16 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ challengeId: otpPending.challengeId }),
+        body: JSON.stringify({
+          challengeId: otpPending.challengeId,
+          user: otpPending.user || 'u1',
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         const wait = Number(data.retryAfterSec) || 0;
         if (wait > 0) setResendIn(wait);
-        setError(data.error || '재전송에 실패했습니다.');
+        setError(data.error || '재전송에 실패했습니다. 아이디·비밀번호로 다시 로그인해 주세요.');
         return;
       }
       const cooldown =
@@ -223,6 +226,8 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
       setPending({
         ...otpPending,
         challengeId: String(data.challengeId || otpPending.challengeId),
+        user: String(data.user || otpPending.user),
+        role: String(data.role || otpPending.role),
         message: String(data.message || '인증 코드를 다시 보냈습니다.'),
         hintTo: data.otpHint?.to ?? otpPending.hintTo,
         expiresMinutes: data.otpHint?.expiresMinutes ?? otpPending.expiresMinutes,

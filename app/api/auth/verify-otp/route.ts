@@ -18,8 +18,9 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as { challengeId?: string; code?: string };
     const challengeId = String(body.challengeId || '').trim();
     const code = normalizeOtpCode(body.code);
-    if (!challengeId || !code) {
-      return NextResponse.json({ ok: false, error: '인증 코드와 세션이 필요합니다.' }, { status: 400 });
+    // challengeId 없어도 코드만으로 복구 가능 (stale session)
+    if (!code) {
+      return NextResponse.json({ ok: false, error: '6자리 인증 코드가 필요합니다.' }, { status: 400 });
     }
     const ip = getClientIp(req);
     const result = verifyOtpChallenge(challengeId, code, ip);

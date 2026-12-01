@@ -5,22 +5,22 @@ import {
   otpTtlMinutes,
   recordOtpSend,
   rotateOtpChallenge,
-  writeAdminOtpFallback,
   OTP_RESEND_COOLDOWN_SEC,
 } from '@/lib/auth/login-otp-store';
+import { sendLoginOtpEmail } from '@/lib/auth/send-login-otp-email';
 
 export const dynamic = 'force-dynamic';
 
-/** OTP 재전송 — u1 챌린지만 · admin_file 갱신 · 메일/Resend 없음 · 45초 쿨다운 */
+/** OTP 재전송 — u1 · stale challengeId/IP 로밍 복구 · admin_file + optional SMTP */
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { challengeId?: string };
+    const body = (await req.json()) as { challengeId?: string; user?: string };
     const challengeId = String(body.challengeId || '').trim();
-    if (!challengeId) {
-      return NextResponse.json({ ok: false, error: '인증 세션이 없습니다.' }, { status: 400 });
-    }
-
+    const userHint = String(body.user || 'u1').trim().toLowerCase() || 'u1';
     const ip = getClientIp(req);
+    const ua = req.headers.get('user-agent') || undefined;
+
+    // 쿨다운은 soft — IP 바뀌면 새 버킷. 실패해도 rotate 먼저 시도하지 않고 안내.
     const rate = canSendOtp(ip);
     if (rate.ok === false) {
       return NextResponse.json(
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rotated = rotateOtpChallenge(challengeId, ip);
+    const rotated = rotateOtpChallenge(challengeId, ip, { user: userHint });
     if (rotated.ok === false) {
       return NextResponse.json({ ok: false, error: rotated.error }, { status: 403 });
     }
@@ -46,30 +46,41 @@ export async function POST(req: NextRequest) {
     }
 
     recordOtpSend(ip);
-    writeAdminOtpFallback({
+    const mail = await sendLoginOtpEmail({
       user: rotated.user,
       ip,
       code: rotated.code,
-      challengeId,
+      challengeId: rotated.challengeId,
+      userAgent: ua,
     });
+    if (mail.ok === false) {
+      return NextResponse.json(
+        { ok: false, error: mail.error, channel: mail.channel },
+        { status: 503 },
+      );
+    }
 
+    const mailed = mail.channel === 'smtp' || mail.channel === 'resend';
     const warning =
+      mail.warning ||
       '새 코드를 발급했습니다. 관리자에게 최신 6자리를 요청한 뒤 입력하세요.';
 
     return NextResponse.json({
       ok: true,
-      challengeId,
+      challengeId: rotated.challengeId,
       user: rotated.user,
       role: rotated.role,
       otpHint: {
         expiresMinutes: otpTtlMinutes(),
         ip,
-        channel: 'admin_file',
-        mailed: false,
-        warning,
+        channel: mail.channel,
+        mailed,
+        warning: mailed ? undefined : warning,
         resendCooldownSec: OTP_RESEND_COOLDOWN_SEC,
       },
-      message: warning,
+      message: mailed
+        ? '인증 코드를 다시 보냈습니다. 최신 메일 코드를 입력하세요.'
+        : warning,
       retryAfterSec: OTP_RESEND_COOLDOWN_SEC,
     });
   } catch {
