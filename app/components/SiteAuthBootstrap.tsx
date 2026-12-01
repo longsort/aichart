@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import AppSiteLogin from '@/app/components/AppSiteLogin';
 import { homePathForUser, isInventoryHomeUser } from '@/lib/appSiteAuthClient';
 import { setBriefingLoggedIn } from '@/lib/clientAiCredentials';
 
@@ -139,16 +138,9 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
     );
   }
 
-  // 익명: 차트/홈 콘텐츠 노출 금지 — 로그인만
+  // 익명 폴백 — 미들웨어가 /login 으로 보내기 전 순간
   if (auth === 'anon') {
-    return (
-      <AppSiteLogin
-        onLoggedIn={() => {
-          setBriefingLoggedIn(true);
-          // 이동은 AppSiteLogin finishLogin → homePathForUser (u1=/dashboard, aichart*=/)
-        }}
-      />
-    );
+    return null;
   }
 
   return <>{children}</>;
