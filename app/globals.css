@@ -182,6 +182,35 @@ main{
 .status-short{background:rgba(239,68,68,.15);color:#EF4444}
 .status-watch{background:rgba(255,204,51,.12);color:#ffd666}
 .chart-wrap{position:relative;width:100%;overflow:hidden;margin-top:14px}
+.main--fullscreen-btc{
+  padding:0 !important;
+  max-width:none !important;
+  min-height:100vh;
+  background:#060e1b;
+}
+.main--fullscreen-btc .grid,
+.main--fullscreen-btc .grid--single{
+  margin:0;
+}
+.main--fullscreen-btc .left-stack > .card{
+  border-radius:0;
+  border-left:0;
+  border-right:0;
+  margin:0;
+  min-height:100vh;
+  background:rgba(6,14,27,0.98);
+}
+.chart-wrap--fullscreen-btc{
+  margin-top:0 !important;
+  min-height:calc(100vh - 72px);
+}
+.chart-wrap--fullscreen-btc .tv-frame{
+  min-height:calc(100vh - 72px) !important;
+  height:calc(100vh - 72px) !important;
+  aspect-ratio:unset !important;
+  border-radius:0;
+  max-width:none;
+}
 .tv-frame{
   position:relative;width:100%;aspect-ratio:16/9;min-height:560px;height:min(74vh,900px);
   border-radius:18px;overflow:hidden;

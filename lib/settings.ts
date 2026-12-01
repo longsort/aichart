@@ -79,7 +79,12 @@ export type UIMode =
   /**
    * 세력·고래·상승시작 MVP: 기존 레이어는 잠금, 전용 점수·진입/SL/TP 오버레이만 표시.
    */
-  | 'SMART_MONEY_MVP';
+  | 'SMART_MONEY_MVP'
+  /**
+   * 전체화면 BTC: BTCUSDT 선물 차트 풀뷰 + 기존 0~100 점수 시그널을 캔들·라인시리즈로 작도.
+   * 타점/자동매매 등 기존 모드는 유지하고 레일에서 나란히 선택.
+   */
+  | 'FULLSCREEN_BTC';
 
 /** 화면 고정(fixed) 패널 좌표(px) */
 export type PageLayoutPoint = { left: number; top: number };
@@ -1236,6 +1241,49 @@ function effectiveFeatureTogglesSmartMoneyMvp(settings: UserSettings) {
   };
 }
 
+/** 전체화면 BTC: 점수·구조·핵심 존 위주 — 잡도형·비전 끔, 캔들 점수(C↑/숫자) ON */
+function effectiveFeatureTogglesFullscreenBtc(settings: UserSettings) {
+  return {
+    ...effectiveFeatureTogglesMaxAnalysis(settings),
+    showStructure: true,
+    showZones: true,
+    showLabels: true,
+    showScenario: false,
+    showFib: false,
+    showRsi: true,
+    showHarmonic: false,
+    showChartPrimeTrendChannels: true,
+    chartPrimeTrendChannelsVolumeBg: false,
+    showPo3: false,
+    showCandle: true,
+    showBpr: false,
+    showVision: false,
+    showVisionTriangle: false,
+    showVisionFlag: false,
+    showVisionWedge: false,
+    showVisionReversal: false,
+    showVisionRange: false,
+    showReactionZone: false,
+    showWhaleZone: false,
+    showLvrb: false,
+    showVolatilityTrendScore: true,
+    showTailongClose: true,
+    showTailongCloseBreakout: false,
+    showTailongCloseWick: false,
+    showTailongCloseBody: false,
+    showTailongCloseFlow: false,
+    whaleShowForecastBoxes: false,
+    whaleShowAccumulationBoxes: false,
+    whaleShowDistributionBoxes: false,
+    whaleHotZoneEnabled: false,
+    whaleCoreSrZoneEnabled: true,
+    whaleHyperTrendEnabled: false,
+    whaleDynamicRsProEnabled: false,
+    whaleLiquidityBiasEnabled: false,
+    whaleStructureBounceEnabled: false,
+  };
+}
+
 /**
  * 고래(WHALE) 모드: 핵심만 기본 ON — 잡도형·하모닉·PO3·BPR·비전·반응구간·VTS·하이퍼·예고박스·타이롱 쐐기 등은 끔.
  * CP 채널(밴드) + 호가·체결 HotZone + 핵심 S/R + DRS + LQB + 정밀. LQB는 WHALE에서 보라/시안, DRS는 로즈/틴 팔레트로 겹침 감소.
@@ -1345,6 +1393,11 @@ export function getEffectiveFeatureToggles(settings: UserSettings, uiMode: UIMod
     const mvp = effectiveFeatureTogglesSmartMoneyMvp(settings);
     const overrides = settings.modeFeatureOverrides?.[uiMode];
     return overrides ? { ...mvp, ...overrides } : mvp;
+  }
+  if (uiMode === 'FULLSCREEN_BTC') {
+    const fsb = effectiveFeatureTogglesFullscreenBtc(settings);
+    const overrides = settings.modeFeatureOverrides?.[uiMode];
+    return overrides ? { ...fsb, ...overrides } : fsb;
   }
   if (uiMode === 'MAX_ANALYSIS') {
     const max = effectiveFeatureTogglesMaxAnalysis(settings);

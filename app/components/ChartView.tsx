@@ -194,6 +194,11 @@ import { buildRsiOverboughtOversoldMarkers } from '@/lib/chartRsiExtremeMarkers'
 import { buildUnifiedLsSignal } from '@/lib/unifiedSignalEngine';
 import { buildProfileFromPanelFeatures, DEFAULT_UNIFIED_PANEL_FEATURES } from '@/lib/unifiedSignalPanelProfile';
 import { SIGNAL_GRADE_LABEL_KO } from '@/lib/unifiedSignalTypes';
+import {
+  buildFullscreenBtcScoreLineData,
+  buildFullscreenBtcScoreMarkers,
+  gatherFullscreenBtcScores,
+} from '@/lib/fullscreenBtcScoreOverlay';
 import ExecutionOverlay, { type ExecutionPositions } from './ExecutionOverlay';
 import CandleAnalysisHeader from './CandleAnalysisHeader';
 import CandleAnalysisDirectionBadge from './CandleAnalysisDirectionBadge';
@@ -2361,6 +2366,7 @@ const ChartViewInner = ({
   const isSmcDeskMode =
     uiMode === 'SMC_DESK' || uiMode === 'SMC_DESK_COMPOSITE' || uiMode === 'SMC_DELTA_DESK';
   const isSmartMoneyMvpMode = uiMode === 'SMART_MONEY_MVP';
+  const isFullscreenBtcMode = uiMode === 'FULLSCREEN_BTC';
   const isSmartDeskLikeMode = isSmcDeskMode || isSmartMoneyMvpMode;
   const isSmcCompositeMode = uiMode === 'SMC_DESK_COMPOSITE' || uiMode === 'SMC_DELTA_DESK';
   const [smartRuleLoading, setSmartRuleLoading] = useState(false);
@@ -2515,6 +2521,9 @@ const ChartViewInner = ({
   const volumeMaRef = useRef<ISeriesApi<'Line'> | null>(null);
   const zoneRangeSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
   const closeRangeSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  /** 전체화면 BTC: 0~100 캔들 점수 라인시리즈 (별도 스케일) */
+  const fullscreenBtcScoreSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const fullscreenBtcScoreLinesRef = useRef<unknown[]>([]);
   /** TV식 SuperTrend 스텝 — 롱=아래 초록, 숏=위 빨강 */
   const institutionalLongLineRef = useRef<ISeriesApi<'Line'> | null>(null);
   const institutionalShortLineRef = useRef<ISeriesApi<'Line'> | null>(null);
@@ -2807,11 +2816,15 @@ const ChartViewInner = ({
     () => effectiveChartPrimeChannelWidthScale(settings),
     [settings.chartPrimeTrendChannelsWidthScale, settings.chartTradeSetupFocus]
   );
-  /** TV·작도식: 존 면·그리드 뒤 채움을 더 옅게, 가로선은 살짝 가늘게 — 최강분석·통합작도 */
+  /** TV·작도식: 존 면·그리드 뒤 채움을 더 옅게, 가로선은 살짝 가늘게 — 최강분석·통합작도·전체화면BTC */
   const maxCleanChartLayout =
-    uiMode === 'MAX_ANALYSIS' || isSmcDeskMode || unifiedDeskMode || uiMode === 'HOT_ZONE';
-  /** 실행모드: 레이어는 유지하고 면·선만 살짝 정돈(항목 삭제 없음) */
-  const executionCalmLayout = uiMode === 'EXECUTION';
+    uiMode === 'MAX_ANALYSIS' ||
+    isSmcDeskMode ||
+    unifiedDeskMode ||
+    uiMode === 'HOT_ZONE' ||
+    isFullscreenBtcMode;
+  /** 실행모드·전체화면BTC: 레이어는 유지하고 면·선만 살짝 정돈(항목 삭제 없음) */
+  const executionCalmLayout = uiMode === 'EXECUTION' || isFullscreenBtcMode;
   /** 고래 확장 모드: WHALE · EXECUTION · SMC 데스크 — 고래 툴킷·DRS/LQB 칩 동작 */
   const isAiMode = uiMode === 'WHALE' || uiMode === 'EXECUTION' || uiMode === 'AI_ZONE' || isSmcDeskMode;
   const isWhaleOnlyMode = uiMode === 'WHALE';
@@ -4713,13 +4726,13 @@ const ChartViewInner = ({
       }
       return mergedCa;
     }
-    // 실행·스마트·타점: 돌파/지지/무효화·추세·강한구간 등 가이드형 오버레이
-    if (uiMode === 'EXECUTION' || uiMode === 'SMART' || uiMode === 'TAPPOINT') {
-      if (uiMode === 'EXECUTION' || uiMode === 'SMART') {
+    // 실행·스마트·타점·전체화면BTC: 돌파/지지/무효화·추세·강한구간 등 가이드형 오버레이
+    if (uiMode === 'EXECUTION' || uiMode === 'SMART' || uiMode === 'TAPPOINT' || uiMode === 'FULLSCREEN_BTC') {
+      if (uiMode === 'EXECUTION' || uiMode === 'SMART' || uiMode === 'FULLSCREEN_BTC') {
         const basePack = buildSmartExecutionOverlayPack();
         const smcDeskRaw = filteredOverlays.filter((o: any) => o.category === 'smcDesk');
         const merged = dedupeOverlaysById([...basePack, ...smcDeskRaw]);
-        return uiMode === 'EXECUTION' ? organizeExecutionModeOverlays(merged) : merged;
+        return uiMode === 'SMART' ? merged : organizeExecutionModeOverlays(merged);
       }
       const harmonicXabcd = showHarmonic
         ? overlays.filter(
@@ -7443,6 +7456,8 @@ const ChartViewInner = ({
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(scheduleOverlayRefresh);
       zoneRangeSeriesRef.current = null;
       closeRangeSeriesRef.current = null;
+      fullscreenBtcScoreLinesRef.current = [];
+      fullscreenBtcScoreSeriesRef.current = null;
       rsiMarkersRef.current?.detach();
       rsiMarkersRef.current = null;
       volumeMarkersRef.current?.detach();
@@ -7850,7 +7865,8 @@ const ChartViewInner = ({
         isSmcDeskMode ||
         uiMode === 'UNIFIED_DESK' ||
         uiMode === 'AI_ZONE' ||
-        uiMode === 'TAPPOINT') &&
+        uiMode === 'TAPPOINT' ||
+        uiMode === 'FULLSCREEN_BTC') &&
       closeOverlayRange &&
       rangeOk;
     if (inExecutionWithRange) {
@@ -7955,6 +7971,93 @@ const ChartViewInner = ({
       removeBoth();
     }
   }, [candles, settings.institutionalBandLongHex, settings.institutionalBandShortHex]);
+
+  /** 전체화면 BTC: 0~100 캔들 점수를 별도 스케일 LineSeries로 지속 작도 + L/S 기준선 */
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const clearScoreSeries = () => {
+      const lines = fullscreenBtcScoreLinesRef.current as Array<{ remove?: () => void }>;
+      for (const pl of lines) {
+        try {
+          pl?.remove?.();
+        } catch {
+          /* ignore */
+        }
+      }
+      fullscreenBtcScoreLinesRef.current = [];
+      if (fullscreenBtcScoreSeriesRef.current) {
+        try {
+          chart.removeSeries(fullscreenBtcScoreSeriesRef.current);
+        } catch {
+          /* ignore */
+        }
+        fullscreenBtcScoreSeriesRef.current = null;
+      }
+    };
+    if (!isFullscreenBtcMode || candles.length < 2) {
+      clearScoreSeries();
+      return;
+    }
+    const lineRows = buildFullscreenBtcScoreLineData(analysis as AnalyzeResponse | null, candles);
+    if (!lineRows.length) {
+      clearScoreSeries();
+      return;
+    }
+    if (!fullscreenBtcScoreSeriesRef.current) {
+      fullscreenBtcScoreSeriesRef.current = chart.addSeries(LineSeries, {
+        color: 'rgba(56,189,248,0.92)',
+        lineWidth: 2,
+        priceScaleId: 'btcScore',
+        lastValueVisible: true,
+        priceLineVisible: false,
+        crosshairMarkerVisible: true,
+        title: 'Score',
+      });
+      chart.priceScale('btcScore').applyOptions({
+        scaleMargins: { top: 0.78, bottom: 0.04 },
+        borderVisible: false,
+      });
+    }
+    const snap = gatherFullscreenBtcScores(analysis as AnalyzeResponse | null);
+    try {
+      fullscreenBtcScoreSeriesRef.current.setData(
+        lineRows.map((r) => ({ time: r.time as UTCTimestamp, value: r.value }))
+      );
+      const lines = fullscreenBtcScoreLinesRef.current as Array<{ remove?: () => void }>;
+      for (const pl of lines) {
+        try {
+          pl?.remove?.();
+        } catch {
+          /* ignore */
+        }
+      }
+      fullscreenBtcScoreLinesRef.current = [];
+      const mk = (price: number, color: string, title: string) => {
+        try {
+          const pl = (fullscreenBtcScoreSeriesRef.current as any)?.createPriceLine?.({
+            price,
+            color,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title,
+          });
+          if (pl) fullscreenBtcScoreLinesRef.current.push(pl);
+        } catch {
+          /* ignore */
+        }
+      };
+      if (snap.longScore != null) mk(snap.longScore, 'rgba(74,222,128,0.85)', `L ${Math.round(snap.longScore)}`);
+      if (snap.shortScore != null) mk(snap.shortScore, 'rgba(248,113,113,0.85)', `S ${Math.round(snap.shortScore)}`);
+      mk(50, 'rgba(148,163,184,0.55)', '50');
+    } catch {
+      clearScoreSeries();
+    }
+    return () => {
+      /* series kept across candle updates; cleared when mode off */
+    };
+  }, [isFullscreenBtcMode, candles, analysis]);
 
   /** SuperTrend 요약 배지 (줄선과 동일 계산) */
   useEffect(() => {
@@ -8813,7 +8916,7 @@ const ChartViewInner = ({
         maxTotal: maxTot,
         showTailong: effective.showTailongClose === true,
         showCandleScores: effective.showCandle === true,
-        metaA: markerMetaA,
+        metaA: markerMetaA || isFullscreenBtcMode,
       });
       const candleAuxOcc = new Set<number>();
       for (const m of extra) {
@@ -8827,6 +8930,27 @@ const ChartViewInner = ({
           color: m.color,
           text: m.text,
           size: m.size,
+        });
+      }
+    }
+    /** 전체화면 BTC: 0~100 캔들 점수를 더 넓게 캔들 위/아래에 숫자 마커로 작도 */
+    if (isFullscreenBtcMode && analysisMatches && analysis) {
+      const scoreOcc = new Set(markers.map((m) => Number(m.time)));
+      const scoreMarks = buildFullscreenBtcScoreMarkers({
+        analysis: analysis as AnalyzeResponse,
+        candles,
+        maxMarkers: 80,
+      });
+      for (const m of scoreMarks) {
+        const tm = Number(m.time);
+        if (scoreOcc.has(tm)) continue;
+        scoreOcc.add(tm);
+        markers.push({
+          time: tm as UTCTimestamp,
+          position: m.position,
+          shape: m.shape,
+          color: m.color,
+          text: m.text,
         });
       }
     }
@@ -10464,6 +10588,73 @@ const ChartViewInner = ({
               : '빨강 띠는 공급·저항 쪽, 초록 띠는 수요·지지 쪽 참고 구간입니다. LinReg(대·중·소·Mid)는 최근 봉 구간 종가 선형회귀+표준편차 밴드라, 급변·횡보 시 캔들이 밴드 밖으로 잠깐 나와도 정상입니다. DRS·LQB·OB 등은 배지·호버로 확인(참고용).'}
           </div>
         </>
+      )}
+      {isFullscreenBtcMode && analysisMatchesTf && analysis && (
+        <div
+          className="fullscreen-btc-score-hud"
+          role="status"
+          aria-label="BTC 0-100 점수 요약"
+          style={{
+            position: 'absolute',
+            top: isNarrowUi ? 48 : 56,
+            left: 8,
+            zIndex: 26,
+            pointerEvents: 'none',
+            padding: isNarrowUi ? '6px 8px' : '8px 10px',
+            borderRadius: 8,
+            fontSize: isNarrowUi ? 10 : 11,
+            lineHeight: 1.45,
+            color: '#e2e8f0',
+            background: 'rgba(6,14,27,0.92)',
+            border: '1px solid rgba(56,189,248,0.35)',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+            maxWidth: 'min(92%, 320px)',
+          }}
+        >
+          {(() => {
+            const snap = gatherFullscreenBtcScores(analysis as AnalyzeResponse);
+            const cell = (label: string, v: number | null, color?: string) => (
+              <span key={label} style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
+                <span style={{ color: '#94a3b8' }}>{label}</span>{' '}
+                <strong style={{ color: color || '#7dd3fc' }}>{v == null ? '–' : Math.round(v)}</strong>
+              </span>
+            );
+            return (
+              <>
+                <div style={{ fontWeight: 800, color: '#7dd3fc', marginBottom: 4 }}>
+                  BTCUSDT · 0~100 점수
+                  {snap.verdict ? (
+                    <span
+                      style={{
+                        marginLeft: 8,
+                        color:
+                          snap.verdict === 'LONG'
+                            ? '#86efac'
+                            : snap.verdict === 'SHORT'
+                              ? '#fca5a5'
+                              : '#fde68a',
+                      }}
+                    >
+                      {snap.verdict}
+                    </span>
+                  ) : null}
+                </div>
+                <div>
+                  {cell('종합', snap.composite)}
+                  {cell('캔들', snap.candleScore)}
+                  {cell('L', snap.longScore, '#86efac')}
+                  {cell('S', snap.shortScore, '#fca5a5')}
+                </div>
+                <div style={{ marginTop: 2, color: '#94a3b8' }}>
+                  {cell('RSI', snap.rsiTotal)}
+                  {cell('신뢰', snap.confidence)}
+                  {cell('존', snap.zoneScore)}
+                  {cell('VTS', snap.volatilityTrend)}
+                </div>
+              </>
+            );
+          })()}
+        </div>
       )}
       {hotZoneEmbed === 'right' && uiMode === 'HOT_ZONE' && (
         <div
@@ -12220,6 +12411,8 @@ const ChartViewInner = ({
                                 ? '핫존'
                               : uiMode === 'UNIFIED_DESK' || uiMode === 'AI_ZONE'
                                 ? '통합작도'
+                              : uiMode === 'FULLSCREEN_BTC'
+                                ? '전체화면BTC'
                               : uiMode === 'TAPPOINT'
                                 ? '타점'
                                 : '고래'} 모드 기능 전부 켜기
@@ -12390,6 +12583,8 @@ const ChartViewInner = ({
                                       ? '캔들분석'
                                       : uiMode === 'UNIFIED_DESK' || uiMode === 'AI_ZONE'
                                         ? '통합작도'
+                                      : uiMode === 'FULLSCREEN_BTC'
+                                        ? '전체화면BTC'
                                       : uiMode === 'TAPPOINT'
                                         ? '타점'
                                         : '고래'}

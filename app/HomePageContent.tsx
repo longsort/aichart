@@ -108,20 +108,28 @@ function parkfColorsQuery(
   return `&pfB=${enc(base)}&pfLg=${enc(large)}&pfMd=${enc(medium)}&pfSm=${enc(small)}&pfTp=${enc(pri)}&pfTs=${enc(sec)}`;
 }
 
-/** 상단 레일(고래/합성/AI분석) — `localStorage`에 저장. 최초(키 없음)는 AI 분석 모드. */
+/** 상단 레일(고래/합성/AI분석/전체화면BTC) — `localStorage`에 저장. 최초(키 없음)는 AI 분석 모드. */
 const RAIL_UI_MODE_STORAGE_KEY = 'ailongshort-rail-ui-mode-v1';
 function readStoredRailUiMode(): UIMode {
   if (typeof window === 'undefined') return 'AI_ZONE';
   try {
     const v = window.localStorage.getItem(RAIL_UI_MODE_STORAGE_KEY);
-    if (v === 'WHALE' || v === 'UNIFIED_DESK' || v === 'AI_ZONE') return v;
+    if (v === 'WHALE' || v === 'UNIFIED_DESK' || v === 'AI_ZONE' || v === 'FULLSCREEN_BTC') return v;
   } catch {
     /* ignore */
   }
   return 'AI_ZONE';
 }
 
-export default function HomePageContent() {
+export default function HomePageContent({
+  initialUiMode,
+  lockSymbol,
+}: {
+  /** `/trading/btc` 등 전용 진입 시 강제 모드 */
+  initialUiMode?: UIMode;
+  /** 심볼 고정 (전체화면 BTC = BTCUSDT) */
+  lockSymbol?: string;
+} = {}) {
   const BRIEFING_SIMILARITY_THRESHOLD_KEY = 'briefing-similarity-threshold';
   const BRIEFING_SIMILAR_REPLAY_KEY = 'briefing-similar-replay-enabled';
   const [symbol, setSymbol] = useState('BTCUSDT');
@@ -389,11 +397,15 @@ export default function HomePageContent() {
   const strategies = generateStrategies();
   type RightPanelTab = 'trade' | 'market' | 'briefing' | 'pattern' | 'ref' | 'etc' | 'learning' | 'virtual' | 'candle';
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>('trade');
-  const [uiMode, setUiMode] = useState<UIMode>('AI_ZONE');
-  /** 마운트 시 마지막으로 쓴 상단 모드(고래/합성/AI) 복원 — 서버 HTML은 AI로 맞춰 하이드레이션·첫 요청이 일치 */
+  const [uiMode, setUiMode] = useState<UIMode>(initialUiMode ?? 'AI_ZONE');
+  /** 마운트 시 마지막으로 쓴 상단 모드 복원 — 전용 진입(initialUiMode)이 있으면 그걸 우선 */
   useEffect(() => {
+    if (initialUiMode) {
+      setUiMode(initialUiMode);
+      return;
+    }
     setUiMode(readStoredRailUiMode());
-  }, []);
+  }, [initialUiMode]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
@@ -402,6 +414,11 @@ export default function HomePageContent() {
       /* ignore */
     }
   }, [uiMode]);
+  /** 전체화면 BTC: 심볼 고정 */
+  useEffect(() => {
+    const locked = (lockSymbol || (uiMode === 'FULLSCREEN_BTC' ? 'BTCUSDT' : '')).toUpperCase();
+    if (locked && symbol !== locked) setSymbol(locked);
+  }, [lockSymbol, uiMode, symbol]);
   /** 고래 모드「세트반등」칩·패널이 설정 저장 후 즉시 반영되도록 */
   const [whaleStructureBounceUiTick, setWhaleStructureBounceUiTick] = useState(0);
   /** 최강분석: 우측 AI·트레이드 패널을 잠시 접어 TV처럼 차트만 넓게 */
@@ -450,6 +467,7 @@ export default function HomePageContent() {
   useEffect(() => { timeframeRef.current = timeframe; }, [timeframe]);
   /** 핫존 1D+1W 듀얼: 차트별 TF는 고정, 부모 timeframe 상태와 분리 */
   const noopSetTimeframeHotZoneDual = useCallback((_tf: string) => {}, []);
+  const isFullscreenBtcMode = uiMode === 'FULLSCREEN_BTC';
   const isExecutionLikeMode =
     uiMode === 'WHALE' ||
     uiMode === 'EXECUTION' ||
@@ -462,13 +480,15 @@ export default function HomePageContent() {
     uiMode === 'UNIFIED_DESK' ||
     uiMode === 'AI_ZONE' ||
     uiMode === 'TAPPOINT' ||
-    uiMode === 'HOT_ZONE';
+    uiMode === 'HOT_ZONE' ||
+    uiMode === 'FULLSCREEN_BTC';
   const isTapMode = uiMode === 'TAPPOINT';
   useEffect(() => {
     if (isExecutionLikeMode) setRightPanelTab('trade');
   }, [isExecutionLikeMode]);
   useEffect(() => {
-    if (uiMode === 'UNIFIED_DESK' || uiMode === 'AI_ZONE') setMaxAnalysisWideChart(false);
+    if (uiMode === 'FULLSCREEN_BTC') setMaxAnalysisWideChart(true);
+    else if (uiMode === 'UNIFIED_DESK' || uiMode === 'AI_ZONE') setMaxAnalysisWideChart(false);
     else if (
       uiMode !== 'MAX_ANALYSIS' &&
       uiMode !== 'SMC_DESK' &&
@@ -600,7 +620,8 @@ export default function HomePageContent() {
       uiMode === 'UNIFIED_DESK' ||
       uiMode === 'AI_ZONE' ||
       uiMode === 'BIBLE_MODE' ||
-      uiMode === 'HOT_ZONE'
+      uiMode === 'HOT_ZONE' ||
+      uiMode === 'FULLSCREEN_BTC'
         ? 1
         : 0;
     const effCp = getEffectiveFeatureToggles(sAi, uiMode);
@@ -792,7 +813,8 @@ export default function HomePageContent() {
       uiMode === 'UNIFIED_DESK' ||
       uiMode === 'AI_ZONE' ||
       uiMode === 'BIBLE_MODE' ||
-      uiMode === 'HOT_ZONE'
+      uiMode === 'HOT_ZONE' ||
+      uiMode === 'FULLSCREEN_BTC'
         ? 1
         : 0;
     const effCpRl = getEffectiveFeatureToggles(sAiRl, uiMode);
@@ -858,8 +880,17 @@ export default function HomePageContent() {
         upper === 'AI_ANALYSIS' ||
         raw === 'AI 분석'
           ? 'AI_ZONE'
-          : raw;
-      const nextMode: UIMode = normalized === 'WHALE' ? 'WHALE' : normalized === 'AI_ZONE' ? 'AI_ZONE' : 'UNIFIED_DESK';
+          : raw === '전체화면BTC' || upper === 'FULLSCREEN_BTC' || upper === 'BTC_FULL' || upper === 'BTC풀'
+            ? 'FULLSCREEN_BTC'
+            : raw;
+      const nextMode: UIMode =
+        normalized === 'WHALE'
+          ? 'WHALE'
+          : normalized === 'AI_ZONE'
+            ? 'AI_ZONE'
+            : normalized === 'FULLSCREEN_BTC'
+              ? 'FULLSCREEN_BTC'
+              : 'UNIFIED_DESK';
       setUiMode(nextMode);
       requestLoad();
     },
@@ -1253,7 +1284,8 @@ export default function HomePageContent() {
         uiMode === 'UNIFIED_DESK' ||
         uiMode === 'AI_ZONE' ||
         uiMode === 'BIBLE_MODE' ||
-        uiMode === 'HOT_ZONE'
+        uiMode === 'HOT_ZONE' ||
+        uiMode === 'FULLSCREEN_BTC'
           ? '&amx=1'
           : '';
       const effM = getEffectiveFeatureToggles(sM, uiMode);
@@ -1470,6 +1502,7 @@ export default function HomePageContent() {
   /** 통합작도: 전체·카드·AI 패널을 한 화면에 묶음 — 우측 스택은 항상 표시(최강분석만 '차트만 넓게'로 숨김) */
   const showRightStack =
     pl.showRightPanel &&
+    !isFullscreenBtcMode &&
     !(
       (uiMode === 'MAX_ANALYSIS' ||
         uiMode === 'SMC_DESK' ||
@@ -1598,7 +1631,14 @@ export default function HomePageContent() {
       )}
       {pl.showGroupSymbol && (
         <>
-          <select className="select-pill" value={symbol} onChange={(e) => setSymbol(e.target.value)} aria-label="심볼 선택">
+          <select
+            className="select-pill"
+            value={symbol}
+            onChange={(e) => setSymbol(e.target.value)}
+            aria-label="심볼 선택"
+            disabled={isFullscreenBtcMode || Boolean(lockSymbol)}
+            title={isFullscreenBtcMode || lockSymbol ? '전체화면 BTC 모드: BTCUSDT 고정' : undefined}
+          >
             {symbolList.map(s => <option key={s} value={s}>{s}{favoriteSymbols.includes(s) ? ' \u2605' : ''}</option>)}
           </select>
           <div ref={symbolSearchWrapRef} className="symbol-search-wrap">
@@ -1616,6 +1656,7 @@ export default function HomePageContent() {
               aria-label="바이낸스 USDT 현물 심볼 검색"
               autoComplete="off"
               spellCheck={false}
+              disabled={isFullscreenBtcMode || Boolean(lockSymbol)}
             />
             {symbolSearchOpen && symbolSearchHits.length > 0 && (
               <ul
@@ -1737,9 +1778,13 @@ export default function HomePageContent() {
     <>
       <TelegramMultiTfWatcher />
       <a href="#main-content" className="skip-link">본문으로 건너뛰기</a>
-      <main id="main-content" role="main">
-        <AppDisclaimerBanner variant="main" />
-        {showHeaderCard && (
+      <main
+        id="main-content"
+        role="main"
+        className={isFullscreenBtcMode ? 'main--fullscreen-btc' : undefined}
+      >
+        {!isFullscreenBtcMode && <AppDisclaimerBanner variant="main" />}
+        {showHeaderCard && !isFullscreenBtcMode && (
           <div className={`card header-card${!pl.showPageTitle ? ' header-card--toolbar-only' : ''}`}>
             {pl.showPageTitle && (
               <div>
@@ -1850,9 +1895,10 @@ export default function HomePageContent() {
                 <div className="space-between">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
                     <div>
-                      <div className="section-title">코인 차트</div>
+                      <div className="section-title">{isFullscreenBtcMode ? 'BTCUSDT 선물 · 전체화면' : '코인 차트'}</div>
                       <div className="subtle">
                         {symbol} \u00B7 {uiMode === 'HOT_ZONE' ? '1D + 1W 듀얼' : timeframe} \u00B7 실시간
+                        {isFullscreenBtcMode ? ' · 0~100 점수 오버레이' : ''}
                       </div>
                     </div>
                     {(uiMode === 'MAX_ANALYSIS' ||
@@ -1876,6 +1922,11 @@ export default function HomePageContent() {
                     <div className="badge" style={{ background: 'rgba(98,239,224,0.2)' }}>Python 엔진 연동</div>
                   ) : analysis && (
                     <div className="badge" style={{ background: 'rgba(98,239,224,0.2)', color: '#62efe0' }}>TS 엔진 연동</div>
+                  )}
+                  {isFullscreenBtcMode && (
+                    <div className="badge" style={{ background: 'rgba(56,189,248,0.18)', color: '#7dd3fc' }}>
+                      전체화면 BTC · 점수 라인
+                    </div>
                   )}
                   {uiMode === 'AI_ZONE' && (
                     <div className="badge" style={{ background: 'rgba(250,204,21,0.18)', color: '#fde68a' }}>
@@ -1973,7 +2024,7 @@ export default function HomePageContent() {
                   </div>
                 </div>
               ) : (
-              <div className="chart-wrap">
+              <div className={`chart-wrap${isFullscreenBtcMode ? ' chart-wrap--fullscreen-btc' : ''}`}>
                 <ChartView
                   ref={chartSnapshotRef}
                   symbol={symbol}
@@ -3289,7 +3340,7 @@ export default function HomePageContent() {
         </div>
 
       </main>
-      <PageLayoutFab layout={pageLayout} onChange={updatePageLayout} />
+      {!isFullscreenBtcMode && <PageLayoutFab layout={pageLayout} onChange={updatePageLayout} />}
     </>
   );
 }
