@@ -5,6 +5,12 @@
 import nodemailer from 'nodemailer';
 import { otpTtlMinutes, writeAdminOtpFallback } from '@/lib/auth/login-otp-store';
 
+export type OtpMailChannel = 'resend' | 'smtp' | 'admin_file';
+
+export type OtpMailResult =
+  | { ok: true; channel: OtpMailChannel; warning?: string }
+  | { ok: false; error: string; channel?: OtpMailChannel };
+
 export function loginOtpRecipient(): string {
   return (process.env.LOGIN_OTP_TO_EMAIL || 'rjatkek1234567@gmail.com').trim();
 }
@@ -17,13 +23,32 @@ function mailFrom(): string {
   );
 }
 
+/** 진단용 — 어떤 전송 경로가 설정됐는지 */
+export function describeMailTransport(): {
+  to: string;
+  resend: boolean;
+  smtp: boolean;
+  requireMail: boolean;
+} {
+  return {
+    to: loginOtpRecipient(),
+    resend: Boolean(process.env.RESEND_API_KEY?.trim()),
+    smtp: Boolean(
+      process.env.SMTP_HOST?.trim() &&
+        process.env.SMTP_USER?.trim() &&
+        process.env.SMTP_PASS?.trim(),
+    ),
+    requireMail: process.env.LOGIN_OTP_REQUIRE_MAIL === '1',
+  };
+}
+
 export async function sendLoginOtpEmail(input: {
   user: string;
   ip: string;
   code: string;
   challengeId: string;
   userAgent?: string;
-}): Promise<{ ok: true; channel: 'resend' | 'smtp' | 'admin_file' } | { ok: false; error: string }> {
+}): Promise<OtpMailResult> {
   const to = loginOtpRecipient();
   const when = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
   const subject = `[WMS] 외부 IP 로그인 OTP · ${input.user} · ${input.ip}`;
@@ -56,6 +81,9 @@ export async function sendLoginOtpEmail(input: {
   // Always keep admin file copy (SSH fallback / mail delay)
   writeAdminOtpFallback(input);
 
+  const transport = describeMailTransport();
+  const failures: string[] = [];
+
   const resendKey = process.env.RESEND_API_KEY?.trim();
   if (resendKey) {
     try {
@@ -75,12 +103,17 @@ export async function sendLoginOtpEmail(input: {
       });
       if (!res.ok) {
         const body = await res.text().catch(() => '');
-        console.error('[login-otp] resend failed', res.status, body.slice(0, 300));
+        const detail = body.slice(0, 300);
+        console.error('[login-otp] resend failed', res.status, detail);
+        failures.push(`Resend HTTP ${res.status}: ${detail || res.statusText}`);
       } else {
+        console.info('[login-otp] sent via resend', { to, user: input.user, ip: input.ip });
         return { ok: true, channel: 'resend' };
       }
     } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
       console.error('[login-otp] resend error', e);
+      failures.push(`Resend error: ${msg}`);
     }
   }
 
@@ -103,23 +136,34 @@ export async function sendLoginOtpEmail(input: {
         text,
         html,
       });
+      console.info('[login-otp] sent via smtp', { to, host, user: input.user });
       return { ok: true, channel: 'smtp' };
     } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
       console.error('[login-otp] smtp error', e);
+      failures.push(`SMTP error: ${msg}`);
     }
   }
 
-  // Dev / pre-SMTP: admin reads data/login-otp-admin.txt or pm2 logs
-  console.warn(
-    `[login-otp] mail not configured — code for ${input.user}@${input.ip} written to data/login-otp-admin.txt`,
-  );
-  if (process.env.LOGIN_OTP_REQUIRE_MAIL === '1') {
+  const noTransport = !transport.resend && !transport.smtp;
+  const warnBase = noTransport
+    ? `메일 전송 미설정(RESEND_API_KEY 또는 SMTP_* 없음). 이메일이 ${to} 로 발송되지 않았습니다. 코드는 서버 data/login-otp-admin.txt 에만 기록됨.`
+    : `메일 전송 실패(${failures.join(' | ') || 'unknown'}). 코드는 data/login-otp-admin.txt 폴백.`;
+
+  console.warn(`[login-otp] ${warnBase} user=${input.user} ip=${input.ip}`);
+
+  // LOGIN_OTP_REQUIRE_MAIL=1 이면 파일 폴백 거절(거짓 "발송됨" 방지)
+  if (transport.requireMail) {
     return {
       ok: false,
-      error: 'OTP 메일 전송 설정이 없습니다. SMTP 또는 RESEND_API_KEY를 설정하세요.',
+      error: noTransport
+        ? 'OTP 이메일을 보낼 수 없습니다. 서버 .env 에 RESEND_API_KEY 또는 SMTP_HOST/USER/PASS 를 설정하세요.'
+        : `OTP 메일 전송 실패: ${failures.join(' | ') || 'unknown'}`,
+      channel: 'admin_file',
     };
   }
-  return { ok: true, channel: 'admin_file' };
+
+  return { ok: true, channel: 'admin_file', warning: warnBase };
 }
 
 function escapeHtml(s: string): string {

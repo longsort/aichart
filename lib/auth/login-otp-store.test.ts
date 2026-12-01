@@ -6,6 +6,9 @@ import {
   verifyOtpChallenge,
   rotateOtpChallenge,
   generateOtpCode,
+  canSendOtp,
+  recordOtpSend,
+  clearOtpSendLog,
 } from '@/lib/auth/login-otp-store';
 
 assert.equal(normalizeOtpCode(' 123 456 '), '123456');
@@ -50,5 +53,17 @@ const oldFail = verifyOtpChallenge(a.id, '111111', ip);
 assert.equal(oldFail.ok, false, 'older challenge invalidated');
 const newOk = verifyOtpChallenge(b.id, '222222', ip);
 assert.equal(newOk.ok, true, 'latest challenge ok');
+
+const tip = '198.51.100.99';
+clearOtpSendLog(tip);
+assert.equal(canSendOtp(tip).ok, true);
+recordOtpSend(tip);
+const blocked = canSendOtp(tip);
+assert.equal(blocked.ok, false);
+if (blocked.ok === false) {
+  assert.ok((blocked.retryAfterSec || 0) > 0 && (blocked.retryAfterSec || 0) <= 45);
+}
+clearOtpSendLog(tip);
+assert.equal(canSendOtp(tip).ok, true);
 
 console.log('login-otp-store.test.ts ok');

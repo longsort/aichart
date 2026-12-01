@@ -101,14 +101,55 @@ function codesEqual(aHash: string, code: string): boolean {
   }
 }
 
-/** 15분에 IP당 최대 5회 발송 */
-export function canSendOtp(ip: string): { ok: true } | { ok: false; error: string } {
+/** 재전송 쿨다운(초) — 하드 블록이 아니라 짧은 대기 */
+export const OTP_RESEND_COOLDOWN_SEC = 45;
+const RESEND_COOLDOWN_MS = OTP_RESEND_COOLDOWN_SEC * 1000;
+/** 시간당 상한(남용 방지) — 쿨다운과 별도 */
+const MAX_SENDS_PER_HOUR = 30;
+const SEND_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * 발송 가능 여부.
+ * - 직전 발송 후 45초 쿨다운 (재전송 1회에 즉시 차단하지 않음)
+ * - 시간당 30회 상한
+ */
+export function canSendOtp(
+  ip: string,
+): { ok: true } | { ok: false; error: string; retryAfterSec: number } {
   ensureLoaded();
-  const times = mem.sendLog[ip] || [];
-  if (times.length >= 5) {
-    return { ok: false, error: 'OTP 요청이 너무 많습니다. 잠시 후 다시 시도하세요.' };
+  const now = Date.now();
+  const times = (mem.sendLog[ip] || []).filter((t) => now - t < SEND_WINDOW_MS);
+  mem.sendLog[ip] = times;
+  if (times.length >= MAX_SENDS_PER_HOUR) {
+    const oldest = Math.min(...times);
+    const retryAfterSec = Math.max(1, Math.ceil((SEND_WINDOW_MS - (now - oldest)) / 1000));
+    return {
+      ok: false,
+      error: `OTP 요청이 너무 많습니다. ${retryAfterSec}초 후 다시 시도하세요.`,
+      retryAfterSec,
+    };
+  }
+  if (times.length > 0) {
+    const last = Math.max(...times);
+    const waitMs = RESEND_COOLDOWN_MS - (now - last);
+    if (waitMs > 0) {
+      const retryAfterSec = Math.max(1, Math.ceil(waitMs / 1000));
+      return {
+        ok: false,
+        error: `${retryAfterSec}초 후 재전송할 수 있습니다.`,
+        retryAfterSec,
+      };
+    }
   }
   return { ok: true };
+}
+
+/** 운영/진단 — sendLog 비우기 (잘못된 하드 리밋 해제) */
+export function clearOtpSendLog(ip?: string) {
+  ensureLoaded();
+  if (ip) delete mem.sendLog[ip];
+  else mem.sendLog = {};
+  persist();
 }
 
 export function recordOtpSend(ip: string) {
