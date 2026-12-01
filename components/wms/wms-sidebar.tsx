@@ -95,7 +95,11 @@ export function WmsSidebar() {
             className="block w-full text-left text-xs text-slate-300 hover:text-red-200"
             onClick={async () => {
               try {
-                await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+                await fetch('/api/auth/logout', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  cache: 'no-store',
+                });
               } catch {
                 /* ignore */
               }
@@ -105,7 +109,8 @@ export function WmsSidebar() {
               } catch {
                 /* ignore */
               }
-              window.location.href = '/login';
+              // 하드 이동 + 캐시 무시
+              window.location.replace('/login');
             }}
           >
             로그아웃

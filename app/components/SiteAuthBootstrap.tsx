@@ -20,8 +20,8 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
   const [retryTick, setRetryTick] = useState(0);
 
   const goAnon = useCallback(() => {
-    setAuth((s) => (s === 'authed' ? s : 'anon'));
     setSlow(false);
+    window.location.replace('/login');
   }, []);
 
   useEffect(() => {
@@ -58,16 +58,13 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
           setSlow(false);
           return;
         }
-        goAnon();
+        // 미로그인 → /login (미들웨어와 동일). `/`에 로그인 UI를 두지 않음
+        window.location.replace('/login');
       })
       .catch((e: { name?: string }) => {
         if (cancelled) return;
         /** 타임아웃 abort 포함 — loading에 고정 금지 */
-        if (e?.name === 'AbortError') {
-          goAnon();
-          return;
-        }
-        goAnon();
+        window.location.replace('/login');
       })
       .finally(() => {
         window.clearTimeout(slowTimer);
