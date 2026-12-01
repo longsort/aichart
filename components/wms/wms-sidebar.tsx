@@ -90,9 +90,26 @@ export function WmsSidebar() {
           })}
         </nav>
         <div className="mt-6 space-y-1 border-t border-slate-800 px-2 pt-3">
-          <Link href="/login" className="block text-xs text-slate-300 hover:text-slate-100">
-            로그인 전환
-          </Link>
+          <button
+            type="button"
+            className="block w-full text-left text-xs text-slate-300 hover:text-red-200"
+            onClick={async () => {
+              try {
+                await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+              } catch {
+                /* ignore */
+              }
+              try {
+                const { clearStoredBriefingCredentials } = await import('@/lib/clientAiCredentials');
+                clearStoredBriefingCredentials();
+              } catch {
+                /* ignore */
+              }
+              window.location.href = '/login';
+            }}
+          >
+            로그아웃
+          </button>
         </div>
       </aside>
       {open ? (

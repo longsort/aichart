@@ -160,11 +160,14 @@ export default function AIChatPanel({
     try {
       await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } catch { /* ignore */ }
+    try {
+      const { clearStoredBriefingCredentials } = await import('@/lib/clientAiCredentials');
+      clearStoredBriefingCredentials();
+    } catch { /* ignore */ }
     setBriefingLoggedIn(false);
     setIsLoggedIn(false);
     setBriefingPassword('');
-    setStoredBriefingCredentials(briefingUser, '');
-    window.location.reload();
+    window.location.href = '/login';
   };
 
   const runTest = async (provider: 'openai' | 'gemini') => {
