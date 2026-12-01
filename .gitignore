@@ -59,3 +59,5 @@ prisma/dev.db
 prisma/dev.db-journal
 
 tsconfig.tsbuildinfo
+data/login-otp-store.json
+data/login-otp-admin.txt
