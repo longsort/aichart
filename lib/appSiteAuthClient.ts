@@ -21,8 +21,8 @@ export function homePathForRole(role: string | undefined | null): string {
 }
 
 /**
- * 로그인 직후 목적지 — 계정 우선.
- * u1 → `/dashboard`(WMS), aichart1~3 → `/`(차트). 그 외는 역할 기본.
+ * 로그인 직후 목적지 — 계정(아이디) 우선.
+ * u1 → `/dashboard`(WMS), aichart* → `/`(차트). 그 외는 역할 기본.
  */
 export function homePathForUser(
   user: string | undefined | null,
@@ -32,12 +32,16 @@ export function homePathForUser(
     .trim()
     .toLowerCase();
   if (u === 'u1') return '/dashboard';
-  if (u === 'aichart1' || u === 'aichart2' || u === 'aichart3') return '/';
+  if (u.startsWith('aichart')) return '/';
   return homePathForRole(role);
 }
 
 export function isInventoryHomeUser(user: string | undefined | null): boolean {
   return String(user || '').trim().toLowerCase() === 'u1';
+}
+
+export function isChartHomeUser(user: string | undefined | null): boolean {
+  return String(user || '').trim().toLowerCase().startsWith('aichart');
 }
 
 export function canAccessChartsClient(role: string | undefined | null): boolean {

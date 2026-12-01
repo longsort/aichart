@@ -45,9 +45,10 @@ export function homePathForRole(role: string | undefined | null): string {
 }
 
 /**
- * 로그인 직후 목적지 — 계정 우선.
- * u1 → WMS 재고(`/dashboard`), aichart1~3 → 차트 분석 홈(`/`).
- * 그 외는 역할 기본 경로.
+ * 로그인 직후 목적지 — 계정(아이디) 우선, 역할은 폴백.
+ * - u1 → WMS 재고 `/dashboard`
+ * - aichart* (aichart1~3 등) → 차트 분석 홈 `/`
+ * - 그 외 → 역할 기본 경로
  */
 export function homePathForUser(
   user: string | undefined | null,
@@ -57,13 +58,18 @@ export function homePathForUser(
     .trim()
     .toLowerCase();
   if (u === 'u1') return '/dashboard';
-  if (u === 'aichart1' || u === 'aichart2' || u === 'aichart3') return '/';
+  if (u.startsWith('aichart')) return '/';
   return homePathForRole(role);
 }
 
-/** 재고 홈으로 보내야 하는 계정 (차트 홈 진입 시 /dashboard 로 보냄) */
+/** 재고(WMS) 홈으로 보내야 하는 계정 */
 export function isInventoryHomeUser(user: string | undefined | null): boolean {
   return String(user || '').trim().toLowerCase() === 'u1';
+}
+
+/** 차트 홈 계정 (aichart*) */
+export function isChartHomeUser(user: string | undefined | null): boolean {
+  return String(user || '').trim().toLowerCase().startsWith('aichart');
 }
 
 /** 클라이언트에서 넘어온 문자열 정리 (전각·공백·IME 이슈 완화) */

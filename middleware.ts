@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { homePathForUser } from '@/lib/appSiteAuthClient';
 
 const COOKIE = 'ailongshort-site';
 
@@ -10,6 +11,26 @@ function base64UrlToUtf8(b64url: string): string {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new TextDecoder('utf-8').decode(bytes);
+}
+
+/** 검증된 쿠키에서 user/role 추출 (Edge) */
+function readSiteAuthPayload(
+  token: string,
+): { user: string; role?: string } | null {
+  try {
+    const dot = token.lastIndexOf('.');
+    if (dot < 0) return null;
+    const payload = JSON.parse(base64UrlToUtf8(token.slice(0, dot))) as {
+      user?: string;
+      role?: string;
+      exp?: number;
+    };
+    if (typeof payload.user !== 'string' || !payload.user.trim()) return null;
+    if (typeof payload.exp === 'number' && Date.now() >= payload.exp) return null;
+    return { user: payload.user, role: payload.role };
+  } catch {
+    return null;
+  }
 }
 
 async function hmacSha256Hex(secret: string, message: string): Promise<string> {
@@ -112,13 +133,29 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  const raw = request.cookies.get(COOKIE)?.value;
+  const authed = Boolean(raw && (await verifySiteAuthCookieEdge(raw, secret)));
+  const payload = authed && raw ? readSiteAuthPayload(raw) : null;
+
+  // --- 로그인 후 계정별 홈 (아이디 우선) ---
+  // u1 → /dashboard, aichart* → /  · OTP·세션은 유지, next 쿼리로 WMS/차트 교차 강요 금지
+  if (authed && payload && (pathname === '/login' || pathname === '/')) {
+    const home = homePathForUser(payload.user, payload.role);
+    if (pathname === '/login' || (pathname === '/' && home !== '/')) {
+      const url = request.nextUrl.clone();
+      url.pathname = home;
+      url.search = '';
+      return NextResponse.redirect(url);
+    }
+  }
+
   // --- Pages: WMS 구역 ---
   if (isProtectedPage(pathname)) {
-    const raw = request.cookies.get(COOKIE)?.value;
-    if (!raw || !(await verifySiteAuthCookieEdge(raw, secret))) {
+    if (!authed) {
       const url = request.nextUrl.clone();
       url.pathname = '/login';
       url.search = '';
+      // next 는 참고용만 — 로그인 UI는 계정 홈으로 보냄 (차트 계정에 WMS next 강요 안 함)
       url.searchParams.set('next', pathname);
       return NextResponse.redirect(url);
     }
@@ -130,6 +167,8 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     '/api/:path*',
+    '/',
+    '/login',
     '/dashboard',
     '/dashboard/:path*',
     '/stock',

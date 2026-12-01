@@ -536,10 +536,20 @@ export default function HomePageContent() {
       .then(r => r.json())
       .then((d: { authenticated?: boolean; user?: string; role?: string }) => {
         const u = String(d.user || '').trim().toLowerCase();
-        if (d.authenticated && (u === 'u1' || d.role === 'inventory')) {
-          // u1·재고 역할은 차트 홈 대신 WMS 대시보드
-          window.location.replace('/dashboard');
-          return;
+        // 계정 홈: u1 → WMS, aichart* → 차트(/). 역할만으로 차트 계정을 WMS로 보내지 않음
+        if (d.authenticated) {
+          const home =
+            u === 'u1'
+              ? '/dashboard'
+              : u.startsWith('aichart')
+                ? '/'
+                : d.role === 'inventory'
+                  ? '/dashboard'
+                  : '/';
+          if (home === '/dashboard') {
+            window.location.replace('/dashboard');
+            return;
+          }
         }
         setSiteAuth(d.authenticated ? 'authed' : 'anon');
         setSiteUser(d.user || '');
@@ -1703,12 +1713,20 @@ export default function HomePageContent() {
     return (
       <AppSiteLogin
         onLoggedIn={(u, role) => {
+          // AppSiteLogin 이 homePathForUser 로 이동 — 여기는 폴백
           const id = String(u || '').trim().toLowerCase();
-          if (id === 'u1' || role === 'inventory') {
+          if (id === 'u1') {
             window.location.href = '/dashboard';
             return;
           }
-          // aichart1~3 → 차트 홈 (이미 /)
+          if (id.startsWith('aichart')) {
+            setSiteAuth('authed');
+            return;
+          }
+          if (role === 'inventory') {
+            window.location.href = '/dashboard';
+            return;
+          }
           setSiteAuth('authed');
         }}
       />
