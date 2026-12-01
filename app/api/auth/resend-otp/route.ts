@@ -5,13 +5,13 @@ import {
   otpTtlMinutes,
   recordOtpSend,
   rotateOtpChallenge,
-  writeAdminOtpFallback,
   OTP_RESEND_COOLDOWN_SEC,
 } from '@/lib/auth/login-otp-store';
+import { sendLoginOtpEmail } from '@/lib/auth/send-login-otp-email';
 
 export const dynamic = 'force-dynamic';
 
-/** OTP 재전송 — u1 챌린지만 · admin_file 갱신 · 메일/Resend 없음 · 45초 쿨다운 */
+/** OTP 재전송 — u1 챌린지만 · admin_file + optional SMTP_* · 45초 쿨다운 */
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as { challengeId?: string };
@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     }
 
     const ip = getClientIp(req);
+    const ua = req.headers.get('user-agent') || undefined;
     const rate = canSendOtp(ip);
     if (rate.ok === false) {
       return NextResponse.json(
@@ -46,14 +47,23 @@ export async function POST(req: NextRequest) {
     }
 
     recordOtpSend(ip);
-    writeAdminOtpFallback({
+    const mail = await sendLoginOtpEmail({
       user: rotated.user,
       ip,
       code: rotated.code,
       challengeId,
+      userAgent: ua,
     });
+    if (mail.ok === false) {
+      return NextResponse.json(
+        { ok: false, error: mail.error, channel: mail.channel },
+        { status: 503 },
+      );
+    }
 
+    const mailed = mail.channel === 'smtp' || mail.channel === 'resend';
     const warning =
+      mail.warning ||
       '새 코드를 발급했습니다. 관리자에게 최신 6자리를 요청한 뒤 입력하세요.';
 
     return NextResponse.json({
@@ -64,12 +74,14 @@ export async function POST(req: NextRequest) {
       otpHint: {
         expiresMinutes: otpTtlMinutes(),
         ip,
-        channel: 'admin_file',
-        mailed: false,
-        warning,
+        channel: mail.channel,
+        mailed,
+        warning: mailed ? undefined : warning,
         resendCooldownSec: OTP_RESEND_COOLDOWN_SEC,
       },
-      message: warning,
+      message: mailed
+        ? '인증 코드를 다시 보냈습니다. 최신 메일 코드를 입력하세요.'
+        : warning,
       retryAfterSec: OTP_RESEND_COOLDOWN_SEC,
     });
   } catch {

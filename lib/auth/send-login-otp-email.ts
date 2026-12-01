@@ -1,6 +1,7 @@
 /**
- * 외부 IP 로그인 OTP 메일.
- * 우선순위: Resend API → SMTP(nodemailer) → 관리자 파일 폴백.
+ * 외부 IP 로그인 OTP 메일 (u1).
+ * 우선순위: Gmail SMTP(SMTP_*) → Resend(선택) → 관리자 파일 폴백.
+ * 키 없으면 admin_file 만 — 메일 키를 코드에 넣지 않음.
  */
 import nodemailer from 'nodemailer';
 import { otpTtlMinutes, writeAdminOtpFallback } from '@/lib/auth/login-otp-store';
@@ -84,6 +85,36 @@ export async function sendLoginOtpEmail(input: {
   const transport = describeMailTransport();
   const failures: string[] = [];
 
+  // 1) Gmail SMTP (preferred when SMTP_* set later)
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+  if (host && user && pass) {
+    try {
+      const port = Number(process.env.SMTP_PORT || 587);
+      const transporter = nodemailer.createTransport({
+        host,
+        port: Number.isFinite(port) ? port : 587,
+        secure: port === 465,
+        auth: { user, pass },
+      });
+      await transporter.sendMail({
+        from: mailFrom(),
+        to,
+        subject,
+        text,
+        html,
+      });
+      console.info('[login-otp] sent via smtp', { to, host, user: input.user });
+      return { ok: true, channel: 'smtp' };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error('[login-otp] smtp error', e);
+      failures.push(`SMTP error: ${msg}`);
+    }
+  }
+
+  // 2) Resend (optional leftover — not required)
   const resendKey = process.env.RESEND_API_KEY?.trim();
   if (resendKey) {
     try {
@@ -114,34 +145,6 @@ export async function sendLoginOtpEmail(input: {
       const msg = e instanceof Error ? e.message : String(e);
       console.error('[login-otp] resend error', e);
       failures.push(`Resend error: ${msg}`);
-    }
-  }
-
-  const host = process.env.SMTP_HOST?.trim();
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
-  if (host && user && pass) {
-    try {
-      const port = Number(process.env.SMTP_PORT || 587);
-      const transporter = nodemailer.createTransport({
-        host,
-        port: Number.isFinite(port) ? port : 587,
-        secure: port === 465,
-        auth: { user, pass },
-      });
-      await transporter.sendMail({
-        from: mailFrom(),
-        to,
-        subject,
-        text,
-        html,
-      });
-      console.info('[login-otp] sent via smtp', { to, host, user: input.user });
-      return { ok: true, channel: 'smtp' };
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      console.error('[login-otp] smtp error', e);
-      failures.push(`SMTP error: ${msg}`);
     }
   }
 
