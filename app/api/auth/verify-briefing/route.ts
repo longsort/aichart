@@ -13,16 +13,40 @@ import {
   generateOtpCode,
   recordOtpSend,
   otpTtlMinutes,
+  writeAdminOtpFallback,
   OTP_RESEND_COOLDOWN_SEC,
 } from '@/lib/auth/login-otp-store';
-import { loginOtpRecipient, sendLoginOtpEmail } from '@/lib/auth/send-login-otp-email';
 
 export const dynamic = 'force-dynamic';
 
+/** 외부 IP OTP 대상 — WMS 계정 u1 만 (aichart* 는 OTP 없음) */
+function requiresForeignIpOtp(user: string): boolean {
+  return String(user || '')
+    .trim()
+    .toLowerCase() === 'u1';
+}
+
+function issueSession(
+  user: string,
+  role: Parameters<typeof buildSiteAuthToken>[1],
+  redirectTo: string,
+) {
+  const res = NextResponse.json({
+    ok: true,
+    user,
+    role,
+    redirectTo,
+    otpRequired: false,
+  });
+  res.cookies.set(APP_SITE_COOKIE, buildSiteAuthToken(user, role), siteAuthCookieOptions());
+  return res;
+}
+
 /**
  * 앱 로그인 검증.
- * 신뢰 IP → 즉시 세션 쿠키.
- * 외부 IP → OTP 메일(관리자) 후 needsOtp (쿠키 미발급).
+ * - 신뢰 IP → 즉시 세션
+ * - 외부 IP + u1 → 6자리 OTP (admin_file /settings/otp) — 메일·Resend 사용 안 함
+ * - 외부 IP + aichart* 등 → 즉시 세션 (차트 홈), OTP 없음
  */
 export async function POST(req: NextRequest) {
   try {
@@ -35,25 +59,13 @@ export async function POST(req: NextRequest) {
     }
 
     const ip = getClientIp(req);
-    const ua = req.headers.get('user-agent') || undefined;
     const redirectTo = homePathForUser(result.user, result.role);
 
-    if (isTrustedLoginIp(ip)) {
-      const res = NextResponse.json({
-        ok: true,
-        user: result.user,
-        role: result.role,
-        redirectTo,
-        otpRequired: false,
-      });
-      res.cookies.set(
-        APP_SITE_COOKIE,
-        buildSiteAuthToken(result.user, result.role),
-        siteAuthCookieOptions(),
-      );
-      return res;
+    if (isTrustedLoginIp(ip) || !requiresForeignIpOtp(result.user)) {
+      return issueSession(result.user, result.role, redirectTo);
     }
 
+    // --- u1 + 외부 IP: OTP (관리자 파일만) ---
     const rate = canSendOtp(ip);
     if (rate.ok === false) {
       return NextResponse.json(
@@ -70,28 +82,16 @@ export async function POST(req: NextRequest) {
       code,
     });
     recordOtpSend(ip);
-
-    const mail = await sendLoginOtpEmail({
+    writeAdminOtpFallback({
       user: result.user,
       ip,
       code,
       challengeId: challenge.id,
-      userAgent: ua,
     });
-    if (mail.ok === false) {
-      return NextResponse.json(
-        { ok: false, error: mail.error, channel: mail.channel },
-        { status: 503 },
-      );
-    }
 
-    const mailed = mail.channel === 'resend' || mail.channel === 'smtp';
-    const message = mailed
-      ? '외부 IP입니다. 관리자 이메일로 인증 코드를 보냈습니다. 코드를 입력하세요.'
-      : mail.warning ||
-        '외부 IP입니다. 관리자에게 인증 코드를 요청한 뒤 아래에 입력하세요.';
+    const warning =
+      '관리자에게 6자리 인증 코드를 요청한 뒤 입력하세요. 「재전송」으로 새 코드를 받을 수 있습니다.';
 
-    // 쿠키 미발급 — 클라이언트가 OTP 입력 UI로 전환해야 함
     return NextResponse.json({
       ok: true,
       otpRequired: true,
@@ -99,27 +99,18 @@ export async function POST(req: NextRequest) {
       challengeId: challenge.id,
       user: result.user,
       role: result.role,
-      /** 참고용 — OTP 전에는 이동하지 말 것 */
       redirectTo,
       otpHint: {
-        to: maskEmail(loginOtpRecipient()),
         expiresMinutes: otpTtlMinutes(),
         ip,
-        channel: mail.channel,
-        mailed,
-        warning: mail.warning || undefined,
+        channel: 'admin_file',
+        mailed: false,
+        warning,
         resendCooldownSec: OTP_RESEND_COOLDOWN_SEC,
       },
-      message,
+      message: warning,
     });
   } catch {
     return NextResponse.json({ ok: false, error: '요청 형식 오류' }, { status: 400 });
   }
-}
-
-function maskEmail(email: string): string {
-  const [local, domain] = String(email).split('@');
-  if (!domain) return '***';
-  const head = local.slice(0, 2);
-  return `${head}***@${domain}`;
 }

@@ -8,7 +8,7 @@ export default function SettingsOtpPage() {
     <>
       <WmsPageHeader
         title="로그인 OTP (관리자)"
-        subtitle="메일 미설정·지연 시 최신 인증 코드 확인 · 익명 노출 없음"
+        subtitle="u1 외부 IP OTP · admin_file · 익명 노출 없음"
       />
       <p className="mb-3 text-sm">
         <Link href="/settings" className="text-teal-300 underline-offset-2 hover:underline">
