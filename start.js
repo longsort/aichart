@@ -34,10 +34,11 @@ function loadEnvFile(fp, override) {
   }
 }
 
-const isProd = process.env.NODE_ENV === 'production';
+// 우선순위: .env.local(최상위) > .env > .env.production
+// 프로덕션에서도 .env 를 읽어 SMTP_/RESEND_API_KEY 를 .env 에만 넣어도 동작하게 함
 loadEnvFile(path.join(root, '.env.production'), false);
+loadEnvFile(path.join(root, '.env'), false);
 loadEnvFile(path.join(root, '.env.local'), true);
-if (!isProd) loadEnvFile(path.join(root, '.env'), false);
 
 const port = String(process.env.PORT || '3000');
 const serverPort = process.env.SERVER_PORT || '3001';

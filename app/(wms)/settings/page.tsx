@@ -40,6 +40,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           재고 경보 설정 열기
         </Link>
       </WmsCard>
+      <WmsCard title="로그인 OTP (관리자)" className="mb-4">
+        <p className="mb-2 text-sm text-slate-300">
+          외부 IP OTP가 메일로 안 올 때, 마스터 관리자만 서버에 기록된 최신 코드를 확인합니다.
+        </p>
+        <Link
+          href="/settings/otp"
+          className="inline-flex min-h-9 items-center rounded-md bg-slate-700 px-3 text-sm font-semibold text-white hover:bg-slate-600"
+        >
+          최신 OTP 보기
+        </Link>
+      </WmsCard>
       <WmsCard title="창고·구역 추가" className="mb-4">
         <LocationForm />
       </WmsCard>
