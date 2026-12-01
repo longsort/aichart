@@ -39,11 +39,6 @@ export default function LoginPage() {
     );
   }
 
-  return (
-    <AppSiteLogin
-      onLoggedIn={(user, role) => {
-        window.location.href = homePathForUser(user, role);
-      }}
-    />
-  );
+  // next= 쿼리 무시 — finishLogin 이 아이디별 홈으로 보냄 (u1→/dashboard, aichart*→/)
+  return <AppSiteLogin />;
 }

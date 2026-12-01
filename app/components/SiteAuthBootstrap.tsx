@@ -146,9 +146,9 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
   if (auth === 'anon') {
     return (
       <AppSiteLogin
-        onLoggedIn={(u, role) => {
+        onLoggedIn={() => {
           setBriefingLoggedIn(true);
-          window.location.href = homePathForUser(u, role);
+          // 이동은 AppSiteLogin finishLogin → homePathForUser (u1=/dashboard, aichart*=/)
         }}
       />
     );

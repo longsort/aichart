@@ -87,15 +87,12 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
     storeOtp(null);
     setOtpPending(null);
     setStoredBriefingCredentials(authedUser, otpPending?.password || password);
+    // 아이디 기준 홈이 소스 오브 트루스 (서버 redirectTo·next 쿼리보다 우선)
+    const to = homePathForUser(authedUser, role) || redirectTo || '/';
     if (onLoggedIn) {
       onLoggedIn(authedUser, role);
-      return;
     }
-    const to =
-      typeof redirectTo === 'string' && redirectTo
-        ? redirectTo
-        : homePathForUser(authedUser, role);
-    window.location.href = to;
+    window.location.assign(to);
   };
 
   const submitPassword = async (e: React.FormEvent) => {
