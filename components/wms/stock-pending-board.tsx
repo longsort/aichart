@@ -108,15 +108,34 @@ export function StockPendingBoard({
     );
   }, [rows, liveQ]);
 
-  /** 1차 보유중(onHand>0) · 2차키; 수량순은 대기수량(sortQty) */
+  /** 1차 대기중(pending>0) · 2차키; 수량순은 대기수량 — 입고완료 후 대기0은 아래(빈 대기) */
   const sorted = useMemo(
     () =>
       sortSkuRows(
-        filtered.map((r) => ({ ...r, sortQty: r.pendingQty })),
+        filtered.map((r) => ({
+          ...r,
+          sortQty: r.pendingQty,
+          sortPresence: r.pendingQty,
+        })),
         sort,
       ),
     [filtered, sort],
   );
+
+  // soft refresh 후 대기 0이면 수량 draft 비움 → 다음 대기 입력(빈 대기) 상태
+  useEffect(() => {
+    setQtyDraft((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const r of rows) {
+        if (r.pendingQty <= 0 && next[r.id] != null) {
+          delete next[r.id];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [rows]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / TABLE_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -261,6 +280,7 @@ export function StockPendingBoard({
                 secondaryLabel="대기"
                 colSpan={2}
                 sort={sort}
+                presence="pending"
                 hrefFor={(mode) =>
                   buildSkuFilterHref(basePath, {
                     material,

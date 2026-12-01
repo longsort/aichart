@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   comparePressureClass,
   parseSkuSortMode,
+  skuSortLabel,
   sortHeldSizeQtyRows,
   sortSkuRows,
 } from '@/lib/wms/sku-list-sort';
@@ -51,6 +52,18 @@ const pendingish = [
 ];
 const byPendingQty = sortSkuRows(pendingish, 'qty').map((r) => r.itemCode);
 assert.deepEqual(byPendingQty, ['P2', 'P1', 'P0']); // 보유중 먼저(onHand desc via sortQty), 0재고 마지막
+
+// 입고대기: sortPresence=pendingQty → 대기>0 먼저 (입고완료 후 onHand>0·대기0은 아래)
+const afterReceive = [
+  { itemCode: 'DONE', size: '50A', pressureClass: '10K', onHand: 100, sortQty: 0, sortPresence: 0 },
+  { itemCode: 'WAIT', size: '80A', pressureClass: '10K', onHand: 0, sortQty: 12, sortPresence: 12 },
+  { itemCode: 'EMPTY', size: '15A', pressureClass: '10K', onHand: 0, sortQty: 0, sortPresence: 0 },
+];
+const pendingFirst = sortSkuRows(afterReceive, 'stock').map((r) => r.itemCode);
+assert.equal(pendingFirst[0], 'WAIT');
+assert.ok(pendingFirst.indexOf('WAIT') < pendingFirst.indexOf('DONE'));
+assert.ok(pendingFirst.indexOf('WAIT') < pendingFirst.indexOf('EMPTY'));
+assert.equal(skuSortLabel('stock', { presence: 'pending' }), '기본(대기우선)');
 
 const held = [
   { size: '50A', onHandTotal: 10 },

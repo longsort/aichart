@@ -16,6 +16,11 @@ export type SkuSortableRow = {
   quantity?: number; // hole-wait · 대기 등
   /** 수량순에 쓸 값(없으면 onHand→quantity). 보유우선 1차키는 항상 onHand(없으면 quantity). */
   sortQty?: number;
+  /**
+   * 1차 그룹 키 덮어쓰기. 있으면 onHand/quantity 대신 이 값>0을 「우선 그룹」으로 취급.
+   * 입고대기 보드: pendingQty → 대기우선 (입고완료 후 대기0은 아래로).
+   */
+  sortPresence?: number;
   pressureClass?: string | null;
   size?: string | null;
   itemCode?: string | null;
@@ -46,15 +51,17 @@ export function parseSkuSortMode(raw?: string | null): SkuSortMode {
   return 'stock';
 }
 
-export function skuSortLabel(mode: SkuSortMode): string {
+export function skuSortLabel(mode: SkuSortMode, opts?: { presence?: 'stock' | 'pending' }): string {
   if (mode === 'size') return '작은A순';
   if (mode === 'qty') return '수량순';
   if (mode === 'pressure') return '압력순';
+  if (opts?.presence === 'pending') return '기본(대기우선)';
   return '기본(보유우선)';
 }
 
-/** 보유중 여부 — onHand 우선, 없으면 quantity (홀/대기 큐) */
+/** 우선 그룹 여부 — sortPresence > onHand > quantity */
 function stockPresence(r: SkuSortableRow): 0 | 1 {
+  if (typeof r.sortPresence === 'number') return r.sortPresence > 0 ? 0 : 1;
   const n =
     typeof r.onHand === 'number'
       ? r.onHand
@@ -108,8 +115,8 @@ function compareBase(a: SkuSortableRow, b: SkuSortableRow): number {
 
 /**
  * 정렬 비교자.
- * 1차키(항상): 보유중(onHand>0, 없으면 quantity>0) → 그 다음 0재고.
- * 2차키(선택 모드, 보유중 그룹·0재고 그룹 각각):
+ * 1차키(항상): 우선그룹(sortPresence>0 또는 onHand>0, 없으면 quantity>0) → 그 다음 나머지.
+ * 2차키(선택 모드, 각 그룹 안):
  * - stock(기본): 수량 내림 → 사이즈·압력·품번
  * - size: 작은 A 오름 → 수량·압력·품번
  * - qty: 수량 내림 → 사이즈·품번

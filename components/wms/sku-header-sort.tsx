@@ -21,6 +21,7 @@ export function SkuHeaderSort({
   label = '보유',
   secondaryLabel,
   colSpan,
+  presence = 'stock',
 }: {
   sort: SkuSortMode;
   /** 클라이언트 보드에서만 — 서버 컴포넌트에서는 hrefByMode 사용 */
@@ -34,6 +35,8 @@ export function SkuHeaderSort({
   secondaryLabel?: string;
   /** 보유+대기처럼 본문 열이 둘일 때 */
   colSpan?: number;
+  /** stock=보유우선 · pending=대기우선(입고대기 보드) */
+  presence?: 'stock' | 'pending';
 }) {
   function hrefOf(mode: SkuSortMode): string {
     if (hrefByMode && hrefByMode[mode]) return hrefByMode[mode] as string;
@@ -47,6 +50,11 @@ export function SkuHeaderSort({
     secondaryLabel != null && secondaryLabel !== ''
       ? `${label} · ${secondaryLabel}`
       : label;
+  const labelOpts = { presence } as const;
+  const presenceHint =
+    presence === 'pending'
+      ? '대기중(대기>0)만 선택순 · 대기0은 아래'
+      : '보유중(수량>0)만 선택순 · 0재고는 아래';
 
   useEffect(() => {
     if (!open) return;
@@ -77,7 +85,7 @@ export function SkuHeaderSort({
         aria-expanded={open}
         aria-controls={menuId}
         aria-haspopup="listbox"
-        title={`정렬: ${skuSortLabel(sort)} — 클릭하여 변경 (보유중만 2차키)`}
+        title={`정렬: ${skuSortLabel(sort, labelOpts)} — 클릭하여 변경`}
         onClick={() => setOpen((v) => !v)}
       >
         <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
@@ -87,7 +95,7 @@ export function SkuHeaderSort({
           </span>
         </span>
         <span className="max-w-[9rem] truncate text-[10px] font-semibold normal-case tracking-normal text-teal-300/90">
-          {skuSortLabel(sort)}
+          {skuSortLabel(sort, labelOpts)}
         </span>
       </button>
       {open ? (
@@ -99,7 +107,7 @@ export function SkuHeaderSort({
         >
           {SKU_SORT_MODES.map((mode) => {
             const active = sort === mode;
-            const chipLabel = skuSortLabel(mode);
+            const chipLabel = skuSortLabel(mode, labelOpts);
             const className = active
               ? 'flex w-full items-center px-3 py-2 text-left text-xs font-semibold text-teal-200 bg-teal-950/50'
               : 'flex w-full items-center px-3 py-2 text-left text-xs text-slate-200 hover:bg-slate-800 hover:text-teal-100';
@@ -134,7 +142,7 @@ export function SkuHeaderSort({
             );
           })}
           <p className="border-t border-slate-800 px-3 py-1.5 text-[10px] leading-snug text-slate-500">
-            보유중(수량&gt;0)만 선택순 · 0재고는 아래
+            {presenceHint}
           </p>
         </div>
       ) : null}
