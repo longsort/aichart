@@ -145,7 +145,12 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
     e.preventDefault();
     if (!otpPending) return;
     setError(null);
-    const code = otpCode.trim();
+    // 공백·하이픈·전각 숫자 정규화 (서버 normalizeOtpCode 와 동일 취지)
+    const code = otpCode
+      .normalize('NFKC')
+      .replace(/[\s\-_.]/g, '')
+      .replace(/\D/g, '')
+      .slice(0, 6);
     if (!/^\d{6}$/.test(code)) {
       setError('6자리 숫자 인증 코드를 입력하세요.');
       return;
@@ -168,6 +173,38 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
         String(data.role || otpPending.role),
         data.redirectTo,
       );
+    } catch {
+      setError('연결 오류입니다. 서버가 실행 중인지 확인하세요.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendOtp = async () => {
+    if (!otpPending?.challengeId) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/resend-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ challengeId: otpPending.challengeId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setError(data.error || '재전송에 실패했습니다.');
+        return;
+      }
+      setPending({
+        ...otpPending,
+        challengeId: String(data.challengeId || otpPending.challengeId),
+        message: String(data.message || '인증 코드를 다시 보냈습니다.'),
+        hintTo: data.otpHint?.to ?? otpPending.hintTo,
+        expiresMinutes: data.otpHint?.expiresMinutes ?? otpPending.expiresMinutes,
+        ip: data.otpHint?.ip ?? otpPending.ip,
+      });
+      setOtpCode('');
     } catch {
       setError('연결 오류입니다. 서버가 실행 중인지 확인하세요.');
     } finally {
@@ -248,6 +285,14 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
             )}
             <button type="submit" className="tool-chip tool-chip-button site-login-submit" disabled={loading}>
               {loading ? '확인 중...' : 'OTP 확인'}
+            </button>
+            <button
+              type="button"
+              className="tool-chip tool-chip-button site-login-resend"
+              disabled={loading}
+              onClick={() => void resendOtp()}
+            >
+              {loading ? '처리 중...' : '재전송'}
             </button>
             <button
               type="button"
@@ -341,6 +386,17 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
           margin-top: 8px;
           padding: 12px 16px;
           font-weight: 700;
+        }
+        .site-login-resend {
+          padding: 10px 16px;
+          font-weight: 600;
+          background: transparent;
+          border: 1px solid #334155;
+          color: #e2e8f0;
+        }
+        .site-login-resend:hover:not(:disabled) {
+          border-color: #0f766e;
+          color: #99f6e4;
         }
         .site-login-otp-banner {
           font-size: 13px;

@@ -8,7 +8,7 @@ import {
   type AppRole,
 } from '@/lib/appSiteAuth';
 import { getClientIp } from '@/lib/auth/client-ip';
-import { verifyOtpChallenge } from '@/lib/auth/login-otp-store';
+import { normalizeOtpCode, verifyOtpChallenge } from '@/lib/auth/login-otp-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as { challengeId?: string; code?: string };
     const challengeId = String(body.challengeId || '').trim();
-    const code = String(body.code || '').trim();
+    const code = normalizeOtpCode(body.code);
     if (!challengeId || !code) {
       return NextResponse.json({ ok: false, error: '인증 코드와 세션이 필요합니다.' }, { status: 400 });
     }
