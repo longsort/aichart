@@ -280,7 +280,7 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
             >
               {otpPending!.mailed === false || otpPending!.channel === 'admin_file'
                 ? otpPending!.warning ||
-                  '이메일이 발송되지 않았습니다. 관리자에게 최신 코드를 요청하세요.'
+                  '관리자에게 6자리 인증 코드를 요청한 뒤 입력하세요. 「재전송」으로 새 코드를 받을 수 있습니다.'
                 : '인증 코드가 관리자 이메일로 발송되었습니다. 아래에 6자리를 입력하세요.'}
             </div>
             <p className="site-login-otp-meta">
@@ -297,7 +297,7 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
                   · 수신처 <code>{otpPending!.hintTo}</code>
                 </>
               ) : null}
-              {otpPending!.channel ? (
+              {otpPending!.channel && otpPending!.channel !== 'admin_file' ? (
                 <>
                   {' '}
                   · 경로 <code>{otpPending!.channel}</code>

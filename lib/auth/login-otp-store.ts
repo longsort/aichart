@@ -294,7 +294,10 @@ export function otpTtlMinutes(): number {
   return Math.round(OTP_TTL_MS / 60000);
 }
 
-/** 관리자 SSH용 — 평문 코드 1회 기록 (메일 미설정/백업) */
+const ADMIN_OTP_FILE = () => path.join(process.cwd(), 'data', 'login-otp-admin.txt');
+const ADMIN_OTP_HISTORY = 12;
+
+/** 관리자 SSH·관리자 API용 — 항상 최신 코드 덮어쓰기 + 최근 N줄 이력 */
 export function writeAdminOtpFallback(info: {
   user: string;
   ip: string;
@@ -302,7 +305,7 @@ export function writeAdminOtpFallback(info: {
   challengeId: string;
 }) {
   try {
-    const file = path.join(process.cwd(), 'data', 'login-otp-admin.txt');
+    const file = ADMIN_OTP_FILE();
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const line = [
       new Date().toISOString(),
@@ -312,8 +315,65 @@ export function writeAdminOtpFallback(info: {
       `challenge=${info.challengeId}`,
       `expires_min=${otpTtlMinutes()}`,
     ].join(' | ');
-    fs.writeFileSync(file, `${line}\n`, { mode: 0o600 });
+    let prev: string[] = [];
+    try {
+      prev = fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    } catch {
+      /* first write */
+    }
+    const next = [line, ...prev.filter((l) => l !== line)].slice(0, ADMIN_OTP_HISTORY);
+    fs.writeFileSync(file, `${next.join('\n')}\n`, { mode: 0o600 });
   } catch {
     /* ignore */
+  }
+}
+
+export type AdminOtpRecord = {
+  at: string;
+  user: string;
+  ip: string;
+  code: string;
+  challengeId: string;
+  expiresMin: number;
+  raw: string;
+};
+
+/** 최신 OTP (로그인된 관리자 API 전용 — 익명 노출 금지) */
+export function readLatestAdminOtp(): AdminOtpRecord | null {
+  try {
+    const raw = fs.readFileSync(ADMIN_OTP_FILE(), 'utf8');
+    const line = raw
+      .split('\n')
+      .map((s) => s.trim())
+      .find(Boolean);
+    if (!line) return null;
+    const segs = line.split(' | ');
+    const map: Record<string, string> = {};
+    let at = '';
+    for (const p of segs) {
+      const i = p.indexOf('=');
+      if (i < 0) {
+        if (!at) at = p;
+        continue;
+      }
+      map[p.slice(0, i)] = p.slice(i + 1);
+    }
+    const code = map.code || '';
+    if (!code) return null;
+    return {
+      at: at || segs[0] || '',
+      user: map.user || '',
+      ip: map.ip || '',
+      code,
+      challengeId: map.challenge || '',
+      expiresMin: Number(map.expires_min) || otpTtlMinutes(),
+      raw: line,
+    };
+  } catch {
+    return null;
   }
 }

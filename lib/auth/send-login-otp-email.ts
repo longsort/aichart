@@ -146,24 +146,28 @@ export async function sendLoginOtpEmail(input: {
   }
 
   const noTransport = !transport.resend && !transport.smtp;
-  const warnBase = noTransport
-    ? `메일 전송 미설정(RESEND_API_KEY 또는 SMTP_* 없음). 이메일이 ${to} 로 발송되지 않았습니다. 코드는 서버 data/login-otp-admin.txt 에만 기록됨.`
-    : `메일 전송 실패(${failures.join(' | ') || 'unknown'}). 코드는 data/login-otp-admin.txt 폴백.`;
+  // 서버 로그에만 기술 상세 — 방문자 UI에는 부드러운 안내만
+  const techDetail = noTransport
+    ? `mail unset (need RESEND_API_KEY or SMTP_HOST/USER/PASS); code in data/login-otp-admin.txt; intended to=${to}`
+    : `mail failed (${failures.join(' | ') || 'unknown'}); code in data/login-otp-admin.txt`;
+  console.warn(`[login-otp] ${techDetail} user=${input.user} ip=${input.ip}`);
 
-  console.warn(`[login-otp] ${warnBase} user=${input.user} ip=${input.ip}`);
+  const visitorWarning = noTransport
+    ? '지금은 자동 이메일 대신 관리자가 코드를 확인해 드립니다. 관리자에게 6자리 코드를 요청한 뒤 입력하세요. 필요하면 「재전송」으로 새 코드를 받을 수 있습니다.'
+    : '이메일 전송에 실패했습니다. 관리자에게 최신 코드를 요청하거나 「재전송」을 눌러 주세요.';
 
   // LOGIN_OTP_REQUIRE_MAIL=1 이면 파일 폴백 거절(거짓 "발송됨" 방지)
   if (transport.requireMail) {
     return {
       ok: false,
       error: noTransport
-        ? 'OTP 이메일을 보낼 수 없습니다. 서버 .env 에 RESEND_API_KEY 또는 SMTP_HOST/USER/PASS 를 설정하세요.'
-        : `OTP 메일 전송 실패: ${failures.join(' | ') || 'unknown'}`,
+        ? 'OTP 이메일을 보낼 수 없습니다. 서버에 메일 설정을 추가해 주세요.'
+        : 'OTP 메일 전송에 실패했습니다. 잠시 후 재전송해 주세요.',
       channel: 'admin_file',
     };
   }
 
-  return { ok: true, channel: 'admin_file', warning: warnBase };
+  return { ok: true, channel: 'admin_file', warning: visitorWarning };
 }
 
 function escapeHtml(s: string): string {

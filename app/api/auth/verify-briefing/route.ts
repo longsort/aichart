@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
     const message = mailed
       ? '외부 IP입니다. 관리자 이메일로 인증 코드를 보냈습니다. 코드를 입력하세요.'
       : mail.warning ||
-        '이메일이 발송되지 않았습니다(메일 미설정). 관리자에게 코드를 요청하세요.';
+        '외부 IP입니다. 관리자에게 인증 코드를 요청한 뒤 아래에 입력하세요.';
 
     // 쿠키 미발급 — 클라이언트가 OTP 입력 UI로 전환해야 함
     return NextResponse.json({
