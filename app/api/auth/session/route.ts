@@ -8,8 +8,15 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const token = cookies().get(APP_SITE_COOKIE)?.value;
   const payload = verifySiteAuthToken(token);
+  const headers = {
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    Pragma: 'no-cache',
+  };
   if (!token || !payload) {
-    return NextResponse.json({ ok: false, authenticated: false });
+    return NextResponse.json({ ok: false, authenticated: false }, { headers });
   }
-  return NextResponse.json({ ok: true, authenticated: true, user: payload.user, role: payload.role });
+  return NextResponse.json(
+    { ok: true, authenticated: true, user: payload.user, role: payload.role },
+    { headers },
+  );
 }

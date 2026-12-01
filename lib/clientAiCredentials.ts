@@ -36,6 +36,15 @@ export function setStoredBriefingCredentials(user: string, password: string): vo
   localStorage.setItem(LS_BRIEFING_PASS, password);
 }
 
+/** 로그아웃 시 클라이언트에 남은 ID/비번·로그인 플래그·OTP 대기 제거 */
+export function clearStoredBriefingCredentials(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(LS_BRIEFING_USER);
+  localStorage.removeItem(LS_BRIEFING_PASS);
+  sessionStorage.removeItem(SS_BRIEFING_LOGGED_IN);
+  sessionStorage.removeItem('ailongshort-login-otp-pending');
+}
+
 export function getTotalEstimatedCostUsd(): number {
   if (typeof window === 'undefined') return 0;
   const n = parseFloat(localStorage.getItem(LS_AI_COST_TOTAL) || '0');

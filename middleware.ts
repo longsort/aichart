@@ -19,10 +19,10 @@ async function hmacSha256Hex(secret: string, message: string): Promise<string> {
     enc.encode(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
-    ['sign']
+    ['sign'],
   );
   const mac = await crypto.subtle.sign('HMAC', key, enc.encode(message));
-  return [...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** Edge 런타임 — lib/appSiteAuth.ts 의 Node HMAC 과 동일한 hex 출력 */
@@ -50,6 +50,7 @@ async function verifySiteAuthCookieEdge(token: string, secret: string): Promise<
 
 const AUTH_WHITELIST_PREFIXES = [
   '/api/auth/verify-briefing',
+  '/api/auth/verify-otp',
   /** 회원가입 API는 403만 반환 — 화이트리스트에 두어 쿠키 없이 거절 응답 */
   '/api/auth/signup',
   '/api/auth/logout',
@@ -58,33 +59,95 @@ const AUTH_WHITELIST_PREFIXES = [
   /** `/api/telegram/signal-capture` 는 사이트 로그인(쿠키) 필수 — 봇 토큰 악용·무인 스팸 방지 */
 ];
 
+/** WMS·재고 페이지 — 미로그인 시 /login 리다이렉트 */
+const PROTECTED_PAGE_PREFIXES = [
+  '/dashboard',
+  '/stock',
+  '/mopi',
+  '/items',
+  '/inventory',
+  '/moves',
+  '/process',
+  '/quality',
+  '/safety',
+  '/settings',
+];
+
+function isProtectedPage(pathname: string): boolean {
+  return PROTECTED_PAGE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (!pathname.startsWith('/api/')) return NextResponse.next();
-  /** 서버 crontab — 각 라우트가 전용 `Secret`으로 검증 */
-  if (pathname.startsWith('/api/cron/')) {
-    return NextResponse.next();
-  }
-  /** PM2/크론 루프가 `fetch(/api/analyze?...)` 자기호출 — 로그인 쿠키 대신 1회 시크릿(크론과 동일·또는 INTERNAL_ANALYZE_SECRET) */
-  if (pathname.startsWith('/api/analyze')) {
-    const want = (
-      process.env.INTERNAL_ANALYZE_SECRET || process.env.TELEGRAM_MULTITF_CRON_SECRET || ''
-    ).trim();
-    if (want && request.headers.get('x-internal-analyze-secret') === want) {
+  const secret = process.env.APP_SESSION_SECRET?.trim() || 'ailongshort-dev-session-secret';
+
+  // --- API ---
+  if (pathname.startsWith('/api/')) {
+    /** 서버 crontab — 각 라우트가 전용 `Secret`으로 검증 */
+    if (pathname.startsWith('/api/cron/')) {
       return NextResponse.next();
     }
-  }
-  if (AUTH_WHITELIST_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`))) {
+    /** PM2/크론 루프가 `fetch(/api/analyze?...)` 자기호출 — 로그인 쿠키 대신 1회 시크릿 */
+    if (pathname.startsWith('/api/analyze')) {
+      const want = (
+        process.env.INTERNAL_ANALYZE_SECRET ||
+        process.env.TELEGRAM_MULTITF_CRON_SECRET ||
+        ''
+      ).trim();
+      if (want && request.headers.get('x-internal-analyze-secret') === want) {
+        return NextResponse.next();
+      }
+    }
+    if (AUTH_WHITELIST_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+      return NextResponse.next();
+    }
+    const raw = request.cookies.get(COOKIE)?.value;
+    if (!raw || !(await verifySiteAuthCookieEdge(raw, secret))) {
+      return NextResponse.json(
+        { error: '로그인이 필요합니다.', code: 'SITE_AUTH_REQUIRED' },
+        { status: 401 },
+      );
+    }
     return NextResponse.next();
   }
-  const secret = process.env.APP_SESSION_SECRET?.trim() || 'ailongshort-dev-session-secret';
-  const raw = request.cookies.get(COOKIE)?.value;
-  if (!raw || !(await verifySiteAuthCookieEdge(raw, secret))) {
-    return NextResponse.json({ error: '로그인이 필요합니다.', code: 'SITE_AUTH_REQUIRED' }, { status: 401 });
+
+  // --- Pages: WMS 구역 ---
+  if (isProtectedPage(pathname)) {
+    const raw = request.cookies.get(COOKIE)?.value;
+    if (!raw || !(await verifySiteAuthCookieEdge(raw, secret))) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/login';
+      url.search = '';
+      url.searchParams.set('next', pathname);
+      return NextResponse.redirect(url);
+    }
   }
+
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ['/api/:path*'],
+  matcher: [
+    '/api/:path*',
+    '/dashboard',
+    '/dashboard/:path*',
+    '/stock',
+    '/stock/:path*',
+    '/mopi',
+    '/mopi/:path*',
+    '/items',
+    '/items/:path*',
+    '/inventory',
+    '/inventory/:path*',
+    '/moves',
+    '/moves/:path*',
+    '/process',
+    '/process/:path*',
+    '/quality',
+    '/quality/:path*',
+    '/safety',
+    '/safety/:path*',
+    '/settings',
+    '/settings/:path*',
+  ],
 };

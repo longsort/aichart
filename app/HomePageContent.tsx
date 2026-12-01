@@ -1448,8 +1448,12 @@ export default function HomePageContent() {
     try {
       await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } catch { /* ignore */ }
+    try {
+      const { clearStoredBriefingCredentials } = await import('@/lib/clientAiCredentials');
+      clearStoredBriefingCredentials();
+    } catch { /* ignore */ }
     setSiteAuth('anon');
-    window.location.reload();
+    window.location.href = '/login';
   };
 
   const pl = pageLayout;
