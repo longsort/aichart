@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import AppSiteLogin from '@/app/components/AppSiteLogin';
 import { homePathForUser, isInventoryHomeUser } from '@/lib/appSiteAuthClient';
 import { setBriefingLoggedIn } from '@/lib/clientAiCredentials';
 
@@ -20,8 +19,8 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
   const [retryTick, setRetryTick] = useState(0);
 
   const goAnon = useCallback(() => {
-    setAuth((s) => (s === 'authed' ? s : 'anon'));
     setSlow(false);
+    window.location.replace('/login');
   }, []);
 
   useEffect(() => {
@@ -58,16 +57,13 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
           setSlow(false);
           return;
         }
-        goAnon();
+        // 미로그인 → /login (미들웨어와 동일). `/`에 로그인 UI를 두지 않음
+        window.location.replace('/login');
       })
       .catch((e: { name?: string }) => {
         if (cancelled) return;
         /** 타임아웃 abort 포함 — loading에 고정 금지 */
-        if (e?.name === 'AbortError') {
-          goAnon();
-          return;
-        }
-        goAnon();
+        window.location.replace('/login');
       })
       .finally(() => {
         window.clearTimeout(slowTimer);
@@ -142,16 +138,9 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
     );
   }
 
-  // 익명: 차트/홈 콘텐츠 노출 금지 — 로그인만
+  // 익명 폴백 — 미들웨어가 /login 으로 보내기 전 순간
   if (auth === 'anon') {
-    return (
-      <AppSiteLogin
-        onLoggedIn={() => {
-          setBriefingLoggedIn(true);
-          // 이동은 AppSiteLogin finishLogin → homePathForUser (u1=/dashboard, aichart*=/)
-        }}
-      />
-    );
+    return null;
   }
 
   return <>{children}</>;

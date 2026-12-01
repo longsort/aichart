@@ -137,15 +137,29 @@ export async function middleware(request: NextRequest) {
   const authed = Boolean(raw && (await verifySiteAuthCookieEdge(raw, secret)));
   const payload = authed && raw ? readSiteAuthPayload(raw) : null;
 
+  const noStore = (res: NextResponse) => {
+    res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.headers.set('Pragma', 'no-cache');
+    return res;
+  };
+
+  // --- 미로그인: `/` 도 로그인 필수 (차트·WMS 모두 세션 후 진입) ---
+  if (!authed && pathname === '/') {
+    const url = request.nextUrl.clone();
+    url.pathname = '/login';
+    url.search = '';
+    return noStore(NextResponse.redirect(url));
+  }
+
   // --- 로그인 후 계정별 홈 (아이디 우선) ---
-  // u1 → /dashboard, aichart* → /  · OTP·세션은 유지, next 쿼리로 WMS/차트 교차 강요 금지
+  // u1 → /dashboard, aichart* → /  · next 쿼리로 교차 강요 금지
   if (authed && payload && (pathname === '/login' || pathname === '/')) {
     const home = homePathForUser(payload.user, payload.role);
     if (pathname === '/login' || (pathname === '/' && home !== '/')) {
       const url = request.nextUrl.clone();
       url.pathname = home;
       url.search = '';
-      return NextResponse.redirect(url);
+      return noStore(NextResponse.redirect(url));
     }
   }
 
@@ -155,10 +169,13 @@ export async function middleware(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = '/login';
       url.search = '';
-      // next 는 참고용만 — 로그인 UI는 계정 홈으로 보냄 (차트 계정에 WMS next 강요 안 함)
       url.searchParams.set('next', pathname);
-      return NextResponse.redirect(url);
+      return noStore(NextResponse.redirect(url));
     }
+  }
+
+  if (pathname === '/login') {
+    return noStore(NextResponse.next());
   }
 
   return NextResponse.next();
