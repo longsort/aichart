@@ -11,17 +11,16 @@ import { sendLoginOtpEmail } from '@/lib/auth/send-login-otp-email';
 
 export const dynamic = 'force-dynamic';
 
-/** OTP 재전송 — u1 챌린지만 · admin_file + optional SMTP_* · 45초 쿨다운 */
+/** OTP 재전송 — u1 · stale challengeId/IP 로밍 복구 · admin_file + optional SMTP */
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { challengeId?: string };
+    const body = (await req.json()) as { challengeId?: string; user?: string };
     const challengeId = String(body.challengeId || '').trim();
-    if (!challengeId) {
-      return NextResponse.json({ ok: false, error: '인증 세션이 없습니다.' }, { status: 400 });
-    }
-
+    const userHint = String(body.user || 'u1').trim().toLowerCase() || 'u1';
     const ip = getClientIp(req);
     const ua = req.headers.get('user-agent') || undefined;
+
+    // 쿨다운은 soft — IP 바뀌면 새 버킷. 실패해도 rotate 먼저 시도하지 않고 안내.
     const rate = canSendOtp(ip);
     if (rate.ok === false) {
       return NextResponse.json(
@@ -30,7 +29,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rotated = rotateOtpChallenge(challengeId, ip);
+    const rotated = rotateOtpChallenge(challengeId, ip, { user: userHint });
     if (rotated.ok === false) {
       return NextResponse.json({ ok: false, error: rotated.error }, { status: 403 });
     }
@@ -51,7 +50,7 @@ export async function POST(req: NextRequest) {
       user: rotated.user,
       ip,
       code: rotated.code,
-      challengeId,
+      challengeId: rotated.challengeId,
       userAgent: ua,
     });
     if (mail.ok === false) {
@@ -68,7 +67,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      challengeId,
+      challengeId: rotated.challengeId,
       user: rotated.user,
       role: rotated.role,
       otpHint: {

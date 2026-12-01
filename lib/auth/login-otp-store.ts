@@ -160,14 +160,21 @@ export function recordOtpSend(ip: string) {
   persist();
 }
 
-/** 같은 사용자·IP의 이전 챌린지 폐기 — 옛 메일 코드 vs 새 challengeId 불일치 방지 */
-function invalidateOlderChallenges(user: string, ip: string, keepId?: string) {
+/** 같은 사용자의 이전 챌린지 전부 폐기 (IP 무관 — CGNAT 로밍 대비) */
+function invalidateOlderChallenges(user: string, _ip?: string, keepId?: string) {
   const u = user.trim().toLowerCase();
   mem.challenges = mem.challenges.filter((c) => {
     if (keepId && c.id === keepId) return true;
-    if (c.user.trim().toLowerCase() === u && c.ip === ip) return false;
+    if (c.user.trim().toLowerCase() === u) return false;
     return true;
   });
+}
+
+function latestChallengeForUser(user: string): LoginOtpChallenge | undefined {
+  const u = user.trim().toLowerCase();
+  return mem.challenges
+    .filter((x) => x.user.trim().toLowerCase() === u)
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
 }
 
 export function createOtpChallenge(input: {
@@ -196,22 +203,25 @@ export function createOtpChallenge(input: {
 }
 
 /**
- * 재전송 — 같은 challengeId 유지, 새 코드·만료·attempts 갱신.
- * (UI challengeId 안 바뀌어 메일 코드와 세션이 어긋나지 않음)
+ * 재전송 — 가능하면 같은 challengeId 유지, 새 코드·만료·attempts·현재 IP 갱신.
+ * id 없거나 폐기됐으면 user(또는 u1)의 최신 챌린지로 복구.
  */
 export function rotateOtpChallenge(
   id: string,
   ip: string,
+  opts?: { user?: string },
 ):
-  | { ok: true; code: string; user: string; role: string; expiresAt: number }
+  | { ok: true; code: string; user: string; role: string; expiresAt: number; challengeId: string }
   | { ok: false; error: string } {
   ensureLoaded();
-  const c = mem.challenges.find((x) => x.id === id);
+  let c = id ? mem.challenges.find((x) => x.id === id) : undefined;
+  if (!c && opts?.user) c = latestChallengeForUser(opts.user);
+  if (!c) c = latestChallengeForUser('u1');
   if (!c) {
     return { ok: false, error: '인증 세션이 만료되었거나 없습니다. 다시 로그인하세요.' };
   }
   if (Date.now() >= c.expiresAt + EXPIRY_SKEW_MS) {
-    mem.challenges = mem.challenges.filter((x) => x.id !== id);
+    mem.challenges = mem.challenges.filter((x) => x.id !== c!.id);
     persist();
     return { ok: false, error: 'OTP가 만료되었습니다. 다시 로그인하세요.' };
   }
@@ -221,9 +231,17 @@ export function rotateOtpChallenge(
   c.createdAt = now;
   c.expiresAt = now + OTP_TTL_MS;
   c.attempts = 0;
+  // IP 로밍 — 재전송 시 현재 요청 IP로 갱신
   if (ip && ip !== '0.0.0.0') c.ip = ip;
   persist();
-  return { ok: true, code, user: c.user, role: c.role, expiresAt: c.expiresAt };
+  return {
+    ok: true,
+    code,
+    user: c.user,
+    role: c.role,
+    expiresAt: c.expiresAt,
+    challengeId: c.id,
+  };
 }
 
 export function verifyOtpChallenge(
@@ -239,14 +257,30 @@ export function verifyOtpChallenge(
     return { ok: false, error: '6자리 숫자 인증 코드를 입력하세요.' };
   }
 
-  let c = mem.challenges.find((x) => x.id === id);
-
-  // 챌린지 id 없음/폐기됨 — 같은 IP에서 코드가 맞는 최신 챌린지로 복구 시도
-  if (!c) {
-    const matches = mem.challenges
+  const byCode = () =>
+    mem.challenges
       .filter((x) => codesEqual(x.codeHash, normalized))
-      .sort((a, b) => b.createdAt - a.createdAt);
-    c = matches[0];
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+
+  let c = id ? mem.challenges.find((x) => x.id === id) : undefined;
+
+  // id 는 있으나 코드가 다른(최신) 챌린지 것 — 코드 우선 복구 (stale challengeId)
+  if (c && !codesEqual(c.codeHash, normalized)) {
+    const matched = byCode();
+    if (matched) {
+      console.warn('[login-otp] challengeId/code mismatch — using code match', {
+        staleId: c.id,
+        matchedId: matched.id,
+        challengeIp: matched.ip,
+        requestIp: ip,
+      });
+      c = matched;
+    }
+  }
+
+  // 챌린지 id 없음/폐기 — 코드가 맞는 최신 챌린지로 복구 (IP 무시)
+  if (!c) {
+    c = byCode();
     if (!c) {
       return { ok: false, error: '인증 세션이 만료되었거나 없습니다. 재전송 또는 다시 로그인하세요.' };
     }
@@ -258,13 +292,14 @@ export function verifyOtpChallenge(
     return { ok: false, error: 'OTP가 만료되었습니다. 재전송 후 다시 입력하세요.' };
   }
 
-  // IP는 soft-check — CGNAT/프록시로 바뀌어도 코드가 맞으면 통과 (엄격 거절이 "wrong"로 보임)
+  // IP soft — 불일치해도 코드 맞으면 통과 + 현재 IP로 갱신
   if (c.ip && ip && c.ip !== ip && ip !== '0.0.0.0') {
-    console.warn('[login-otp] ip mismatch (allowed if code ok)', {
+    console.warn('[login-otp] ip mismatch (allowed)', {
       challengeIp: c.ip,
       requestIp: ip,
       id: c.id,
     });
+    c.ip = ip;
   }
 
   if (c.attempts >= MAX_ATTEMPTS) {
@@ -279,15 +314,36 @@ export function verifyOtpChallenge(
     persist();
     return {
       ok: false,
-      error: '인증 코드가 올바르지 않습니다. 최신 메일 코드를 확인하거나 재전송하세요.',
+      error: '인증 코드가 올바르지 않습니다. 최신 코드를 확인하거나 재전송하세요.',
     };
   }
 
   mem.challenges = mem.challenges.filter((x) => x.id !== c!.id);
-  // 같은 사용자 잔여 챌린지 정리
-  invalidateOlderChallenges(c.user, c.ip);
+  invalidateOlderChallenges(c.user);
   persist();
   return { ok: true, user: c.user, role: c.role };
+}
+
+/** 운영: u1 용 새 챌린지 강제 발급 (IP 로밍·세션 꼬임 복구) */
+export function mintOtpForUser(input: {
+  user: string;
+  role: string;
+  ip: string;
+}): { challengeId: string; code: string; expiresAt: number } {
+  const code = generateOtpCode();
+  const challenge = createOtpChallenge({
+    user: input.user,
+    role: input.role,
+    ip: input.ip || '0.0.0.0',
+    code,
+  });
+  writeAdminOtpFallback({
+    user: input.user,
+    ip: input.ip || '0.0.0.0',
+    code,
+    challengeId: challenge.id,
+  });
+  return { challengeId: challenge.id, code, expiresAt: challenge.expiresAt };
 }
 
 export function otpTtlMinutes(): number {
