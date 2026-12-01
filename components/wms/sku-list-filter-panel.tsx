@@ -23,9 +23,9 @@ import { FaceFilterChips } from '@/components/wms/face-filter-chips';
 import { SkuSortChips } from '@/components/wms/sku-sort-chips';
 import { PressureOpenChip } from '@/components/wms/pressure-open-chip';
 
-/** URL soft-nav — 입력은 로컬 즉시, URL은 디바운스 (router RSC 싸움 완화) */
-const URL_SYNC_DEBOUNCE_MS = 400;
-const URL_SYNC_ROUTER_DEBOUNCE_MS = 550;
+/** URL soft-nav — 표 필터는 즉시, 주소만 짧게 디바운스 (RSC 왕복 없음 권장: history) */
+const URL_SYNC_DEBOUNCE_MS = 150;
+const URL_SYNC_ROUTER_DEBOUNCE_MS = 280;
 
 function chipClass(active: boolean) {
   return active

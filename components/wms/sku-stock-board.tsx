@@ -1,4 +1,7 @@
+'use client';
+
 import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
 import {
   quickCreateSkuAction,
   quickSetOnHandAction,
@@ -34,6 +37,10 @@ import { SkuSortChips } from '@/components/wms/sku-sort-chips';
 import { SkuHeaderSort } from '@/components/wms/sku-header-sort';
 import { StickyActionForm } from '@/components/wms/sticky-action-form';
 import { buildSkuFilterHref } from '@/lib/wms/sku-filter-query';
+import { matchesSkuQuickSearch } from '@/lib/wms/sku-quick-search';
+
+/** 라이브 검색·표 페이지 — DOM/폼 동결 방지 */
+const LIVE_PAGE_SIZE = 80;
 
 function buildHref(
   pressure: string,
@@ -122,6 +129,45 @@ export function SkuStockBoard({
   ok?: string;
 }) {
   const searchQ = (q || '').trim();
+  const [liveQ, setLiveQ] = useState(searchQ);
+  const [clientPage, setClientPage] = useState(Math.max(1, page));
+
+  useEffect(() => {
+    setLiveQ(searchQ);
+  }, [searchQ]);
+
+  useEffect(() => {
+    setClientPage(1);
+  }, [liveQ, pressure, size, material, face, sort, activeBand, shortageOnly]);
+
+  /** 칩 필터로 로드된 전체 행 위 즉시 검색 — 키 입력 RSC 없음 */
+  const filteredRows = useMemo(() => {
+    const query = liveQ.trim();
+    if (!query) return rows;
+    return rows.filter((r) =>
+      matchesSkuQuickSearch(
+        {
+          pressureClass: r.pressureClass,
+          size: r.size,
+          itemCode: r.itemCode,
+          itemName: r.itemName,
+          extra: `${catalogPressureChipLabel(r.pressureClass) || r.pressureClass}`,
+        },
+        query,
+      ),
+    );
+  }, [rows, liveQ]);
+
+  const liveSkuCount = filteredRows.length;
+  const liveFilteredTotal = useMemo(
+    () => filteredRows.reduce((s, r) => s + r.onHand, 0),
+    [filteredRows],
+  );
+  const livePageSize = LIVE_PAGE_SIZE;
+  const liveTotalPages = Math.max(1, Math.ceil(liveSkuCount / livePageSize));
+  const safePage = Math.min(clientPage, liveTotalPages);
+  const displayRows = filteredRows.slice((safePage - 1) * livePageSize, safePage * livePageSize);
+
   const materialExtra =
     material && material !== 'ALL' ? { material } : ({} as Record<string, string | undefined>);
   const faceExtra = face && face !== 'ALL' ? { face } : ({} as Record<string, string | undefined>);
@@ -138,19 +184,12 @@ export function SkuStockBoard({
   const bandListRows = activeBand ? bandSource.slice(0, BAND_PANEL_ROW_CAP) : [];
   const bandListOmitted = activeBand ? Math.max(0, activeBandTotal - bandListRows.length) : 0;
   const sizesPanelOnly = activePanel === 'sizes';
-  // 페이지 이동만 검색어 유지 — 압력/사이즈 칩 클릭은 q 미포함(초기화); 재질은 유지
-  const pageHref = (p: number) =>
-    buildHref(pressure, size, {
-      ...chipExtra,
-      ...(activeBand ? { band: activeBand } : {}),
-      ...(searchQ ? { q: searchQ } : {}),
-      ...(p > 1 ? { page: String(p) } : {}),
-    });
   const filterPreserveExtra: Record<string, string | undefined> = {
     ...shortageExtra,
     ...(activeBand ? { band: activeBand } : {}),
     ...(activePanel === 'sizes' ? { panel: 'sizes' } : {}),
   };
+  const liveSearchQ = liveQ.trim();
   const bandCardClass = (band: StockAlertBand, base: string) =>
     `${base} block transition hover:ring-2 hover:ring-teal-500/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 ${
       activeBand === band ? 'ring-2 ring-teal-500/70' : ''
@@ -178,11 +217,15 @@ export function SkuStockBoard({
         </BandSummaryOpenCard>
         <div className="rounded-lg border border-slate-700 bg-slate-900/70 px-4 py-3">
           <div className="text-xs text-slate-400">필터 재고 합계</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-sky-300">{filteredTotal.toLocaleString()}</div>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-sky-300">
+            {(liveSearchQ ? liveFilteredTotal : filteredTotal).toLocaleString()}
+          </div>
         </div>
         <div className="rounded-lg border border-slate-700 bg-slate-900/70 px-4 py-3">
           <div className="text-xs text-slate-400">표시 SKU</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-slate-100">{skuCount.toLocaleString()}</div>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-slate-100">
+            {(liveSearchQ ? liveSkuCount : skuCount).toLocaleString()}
+          </div>
         </div>
         <BandSummaryOpenCard
           href={buildHref(pressure, size, { ...materialExtra, band: 'empty' })}
@@ -526,15 +569,16 @@ export function SkuStockBoard({
 
       <SkuListFilterPanel
         basePath="/dashboard"
-        values={{ material, face, sort, pressure, size, q: searchQ }}
+        values={{ material, face, sort, pressure, size, q: liveQ }}
         pressures={pressures}
         sizes={sizes}
         pressureTotals={pressureTotals}
         pressureLabels={pressureLabels}
         preserveExtra={filterPreserveExtra}
         showSort={false}
-        liveSearchNav="router"
-        skuCount={skuCount}
+        onLiveQueryChange={setLiveQ}
+        liveSearchNav="history"
+        skuCount={liveSkuCount}
       />
 
       {sizesPanelOnly ? (
@@ -549,21 +593,33 @@ export function SkuStockBoard({
       <section className="overflow-x-auto rounded-lg border border-slate-700">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 text-xs text-slate-400">
           <span>
-            SKU {skuCount.toLocaleString()}건 · {page}/{totalPages}페이지 · {pageSize}건씩
+            SKU {liveSkuCount.toLocaleString()}건 · {safePage}/{liveTotalPages}페이지 · {livePageSize}
+            건씩
+            {liveSearchQ ? (
+              <span className="text-slate-500"> · 검색 「{liveSearchQ}」 즉시 필터</span>
+            ) : null}
           </span>
-          {totalPages > 1 ? (
+          {liveTotalPages > 1 ? (
             <span className="flex flex-wrap items-center gap-2">
-              {page > 1 ? (
-                <Link href={pageHref(page - 1)} className="text-teal-300 hover:underline">
+              {safePage > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setClientPage((p) => Math.max(1, p - 1))}
+                  className="text-teal-300 hover:underline"
+                >
                   ← 이전
-                </Link>
+                </button>
               ) : (
                 <span className="text-slate-600">← 이전</span>
               )}
-              {page < totalPages ? (
-                <Link href={pageHref(page + 1)} className="text-teal-300 hover:underline">
+              {safePage < liveTotalPages ? (
+                <button
+                  type="button"
+                  onClick={() => setClientPage((p) => Math.min(liveTotalPages, p + 1))}
+                  className="text-teal-300 hover:underline"
+                >
                   다음 →
-                </Link>
+                </button>
               ) : (
                 <span className="text-slate-600">다음 →</span>
               )}
@@ -585,7 +641,7 @@ export function SkuStockBoard({
                     sort: 'stock',
                     pressure,
                     size,
-                    q: searchQ,
+                    q: liveSearchQ,
                     extra: filterPreserveExtra,
                   }),
                   size: buildSkuFilterHref('/dashboard', {
@@ -594,7 +650,7 @@ export function SkuStockBoard({
                     sort: 'size',
                     pressure,
                     size,
-                    q: searchQ,
+                    q: liveSearchQ,
                     extra: filterPreserveExtra,
                   }),
                   qty: buildSkuFilterHref('/dashboard', {
@@ -603,7 +659,7 @@ export function SkuStockBoard({
                     sort: 'qty',
                     pressure,
                     size,
-                    q: searchQ,
+                    q: liveSearchQ,
                     extra: filterPreserveExtra,
                   }),
                   pressure: buildSkuFilterHref('/dashboard', {
@@ -612,7 +668,7 @@ export function SkuStockBoard({
                     sort: 'pressure',
                     pressure,
                     size,
-                    q: searchQ,
+                    q: liveSearchQ,
                     extra: filterPreserveExtra,
                   }),
                 }}
@@ -623,7 +679,7 @@ export function SkuStockBoard({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {displayRows.map((r) => {
               const idForm = `dash-id-${r.id}`;
               const rowKey = r.id;
               return (
@@ -808,28 +864,38 @@ export function SkuStockBoard({
             })}
           </tbody>
         </table>
-        {rows.length === 0 ? (
+        {displayRows.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-slate-500">
-            {shortageOnly
-              ? '부족(긴급·주의) 품목이 없습니다. 필터를 바꾸거나 「부족만」을 끄세요.'
-              : '조건에 맞는 품목이 없습니다. 아래에서 신규 등록하거나 필터를 바꾸세요.'}
+            {liveSearchQ
+              ? `「${liveSearchQ}」에 맞는 품목이 없습니다. 검색어를 바꾸거나 지우세요.`
+              : shortageOnly
+                ? '부족(긴급·주의) 품목이 없습니다. 필터를 바꾸거나 「부족만」을 끄세요.'
+                : '조건에 맞는 품목이 없습니다. 아래에서 신규 등록하거나 필터를 바꾸세요.'}
           </p>
         ) : null}
-        {totalPages > 1 ? (
+        {liveTotalPages > 1 ? (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 text-xs text-slate-400">
             <span>
-              {page}/{totalPages}페이지
+              {safePage}/{liveTotalPages}페이지
             </span>
             <span className="flex gap-3">
-              {page > 1 ? (
-                <Link href={pageHref(page - 1)} className="text-teal-300 hover:underline">
+              {safePage > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setClientPage((p) => Math.max(1, p - 1))}
+                  className="text-teal-300 hover:underline"
+                >
                   ← 이전
-                </Link>
+                </button>
               ) : null}
-              {page < totalPages ? (
-                <Link href={pageHref(page + 1)} className="text-teal-300 hover:underline">
+              {safePage < liveTotalPages ? (
+                <button
+                  type="button"
+                  onClick={() => setClientPage((p) => Math.min(liveTotalPages, p + 1))}
+                  className="text-teal-300 hover:underline"
+                >
                   다음 →
-                </Link>
+                </button>
               ) : null}
             </span>
           </div>

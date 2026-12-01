@@ -52,14 +52,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     listSkuBoard({
       pressureClass: pressure === 'ALL' ? undefined : pressure,
       size: size === 'ALL' ? undefined : size,
-      q: q || undefined,
+      // q 는 클라이언트 라이브 필터 — 키 입력마다 RSC/DB 왕복 안 함
+      q: undefined,
       material,
       face,
       sort,
       shortageOnly: band ? false : shortageOnly,
       band,
-      // 사이즈별 패널은 25행만 필요 — 1313 SKU 표/폼 RSC·DOM 동결 방지
+      // 사이즈별 패널은 행 생략 · 그 외는 unpaged로 로드 후 브라우저에서 검색·페이지
       omitDetailRows: panel === 'sizes',
+      unpaged: panel !== 'sizes',
       page: panel === 'sizes' ? 1 : page,
     }),
     getSkuFilterOptions(),
