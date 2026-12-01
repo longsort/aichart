@@ -13,6 +13,7 @@ import {
   generateOtpCode,
   recordOtpSend,
   otpTtlMinutes,
+  OTP_RESEND_COOLDOWN_SEC,
 } from '@/lib/auth/login-otp-store';
 import { loginOtpRecipient, sendLoginOtpEmail } from '@/lib/auth/send-login-otp-email';
 
@@ -55,7 +56,10 @@ export async function POST(req: NextRequest) {
 
     const rate = canSendOtp(ip);
     if (rate.ok === false) {
-      return NextResponse.json({ ok: false, error: rate.error }, { status: 429 });
+      return NextResponse.json(
+        { ok: false, error: rate.error, retryAfterSec: rate.retryAfterSec },
+        { status: 429 },
+      );
     }
 
     const code = generateOtpCode();
@@ -75,8 +79,17 @@ export async function POST(req: NextRequest) {
       userAgent: ua,
     });
     if (mail.ok === false) {
-      return NextResponse.json({ ok: false, error: mail.error }, { status: 503 });
+      return NextResponse.json(
+        { ok: false, error: mail.error, channel: mail.channel },
+        { status: 503 },
+      );
     }
+
+    const mailed = mail.channel === 'resend' || mail.channel === 'smtp';
+    const message = mailed
+      ? '외부 IP입니다. 관리자 이메일로 인증 코드를 보냈습니다. 코드를 입력하세요.'
+      : mail.warning ||
+        '이메일이 발송되지 않았습니다(메일 미설정). 관리자에게 코드를 요청하세요.';
 
     // 쿠키 미발급 — 클라이언트가 OTP 입력 UI로 전환해야 함
     return NextResponse.json({
@@ -93,9 +106,11 @@ export async function POST(req: NextRequest) {
         expiresMinutes: otpTtlMinutes(),
         ip,
         channel: mail.channel,
+        mailed,
+        warning: mail.warning || undefined,
+        resendCooldownSec: OTP_RESEND_COOLDOWN_SEC,
       },
-      message:
-        '외부 IP입니다. 관리자 이메일로 인증 코드를 보냈습니다. 관리자에게 코드를 받아 입력하세요.',
+      message,
     });
   } catch {
     return NextResponse.json({ ok: false, error: '요청 형식 오류' }, { status: 400 });

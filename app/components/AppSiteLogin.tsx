@@ -20,6 +20,10 @@ type OtpPending = {
   hintTo?: string;
   expiresMinutes?: number;
   ip?: string;
+  channel?: string;
+  mailed?: boolean;
+  warning?: string;
+  resendCooldownSec?: number;
 };
 
 const OTP_SS_KEY = 'ailongshort-login-otp-pending';
@@ -55,6 +59,7 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
   const [otpReady, setOtpReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
 
   // 새로고침·리마운트에도 OTP 단계 유지
   useEffect(() => {
@@ -62,9 +67,16 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
     if (stored) {
       setOtpPending(stored);
       setUser(stored.user || '');
+      setResendIn(stored.resendCooldownSec || 45);
     }
     setOtpReady(true);
   }, []);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = window.setTimeout(() => setResendIn((n) => Math.max(0, n - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [resendIn]);
 
   const setPending = (pending: OtpPending | null) => {
     setOtpPending(pending);
@@ -104,6 +116,8 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
+        const wait = Number(data.retryAfterSec) || 0;
+        if (wait > 0) setResendIn(wait);
         setError(data.error || '로그인에 실패했습니다.');
         return;
       }
@@ -114,6 +128,7 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
         Boolean(data.needsOtp) ||
         (typeof data.challengeId === 'string' && data.challengeId.length > 0);
       if (needsOtp && data.challengeId) {
+        const cooldown = Number(data.otpHint?.resendCooldownSec) || 45;
         const pending: OtpPending = {
           challengeId: String(data.challengeId),
           user: String(data.user || u),
@@ -126,10 +141,15 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
           hintTo: data.otpHint?.to,
           expiresMinutes: data.otpHint?.expiresMinutes,
           ip: data.otpHint?.ip,
+          channel: data.otpHint?.channel,
+          mailed: Boolean(data.otpHint?.mailed),
+          warning: data.otpHint?.warning,
+          resendCooldownSec: cooldown,
         };
         setPending(pending);
         setOtpCode('');
         setError(null);
+        setResendIn(cooldown);
         return;
       }
 
@@ -181,7 +201,7 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
   };
 
   const resendOtp = async () => {
-    if (!otpPending?.challengeId) return;
+    if (!otpPending?.challengeId || resendIn > 0) return;
     setError(null);
     setLoading(true);
     try {
@@ -193,9 +213,16 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
+        const wait = Number(data.retryAfterSec) || 0;
+        if (wait > 0) setResendIn(wait);
         setError(data.error || '재전송에 실패했습니다.');
         return;
       }
+      const cooldown =
+        Number(data.retryAfterSec) ||
+        Number(data.otpHint?.resendCooldownSec) ||
+        otpPending.resendCooldownSec ||
+        45;
       setPending({
         ...otpPending,
         challengeId: String(data.challengeId || otpPending.challengeId),
@@ -203,8 +230,13 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
         hintTo: data.otpHint?.to ?? otpPending.hintTo,
         expiresMinutes: data.otpHint?.expiresMinutes ?? otpPending.expiresMinutes,
         ip: data.otpHint?.ip ?? otpPending.ip,
+        channel: data.otpHint?.channel ?? otpPending.channel,
+        mailed: data.otpHint?.mailed ?? otpPending.mailed,
+        warning: data.otpHint?.warning,
+        resendCooldownSec: cooldown,
       });
       setOtpCode('');
+      setResendIn(cooldown);
     } catch {
       setError('연결 오류입니다. 서버가 실행 중인지 확인하세요.');
     } finally {
@@ -241,8 +273,18 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
 
         {showOtp ? (
           <form onSubmit={submitOtp} className="site-login-form" key="otp-form">
-            <div className="site-login-otp-banner" role="status">
-              인증 코드가 관리자 이메일로 발송되었습니다. 아래에 6자리를 입력하세요.
+            <div
+              className={
+                otpPending!.mailed === false || otpPending!.channel === 'admin_file'
+                  ? 'site-login-otp-banner site-login-otp-warn'
+                  : 'site-login-otp-banner'
+              }
+              role="status"
+            >
+              {otpPending!.mailed === false || otpPending!.channel === 'admin_file'
+                ? otpPending!.warning ||
+                  '이메일이 발송되지 않았습니다. 관리자에게 최신 코드를 요청하세요.'
+                : '인증 코드가 관리자 이메일로 발송되었습니다. 아래에 6자리를 입력하세요.'}
             </div>
             <p className="site-login-otp-meta">
               계정 <strong>{otpPending!.user}</strong>
@@ -255,7 +297,13 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
               {otpPending!.hintTo ? (
                 <>
                   {' '}
-                  · 코드 수신처 <code>{otpPending!.hintTo}</code>
+                  · 수신처 <code>{otpPending!.hintTo}</code>
+                </>
+              ) : null}
+              {otpPending!.channel ? (
+                <>
+                  {' '}
+                  · 경로 <code>{otpPending!.channel}</code>
                 </>
               ) : null}
               {otpPending!.expiresMinutes ? (
@@ -289,10 +337,11 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
             <button
               type="button"
               className="tool-chip tool-chip-button site-login-resend"
-              disabled={loading}
+              disabled={loading || resendIn > 0}
               onClick={() => void resendOtp()}
+              title={resendIn > 0 ? `${resendIn}초 후 재전송` : '새 코드 발송'}
             >
-              {loading ? '처리 중...' : '재전송'}
+              {loading ? '처리 중...' : resendIn > 0 ? `재전송 (${resendIn}s)` : '재전송'}
             </button>
             <button
               type="button"
@@ -406,6 +455,11 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
           border: 1px solid #0f766e;
           background: rgba(13, 148, 136, 0.15);
           color: #99f6e4;
+        }
+        .site-login-otp-warn {
+          border-color: #b45309;
+          background: rgba(180, 83, 9, 0.18);
+          color: #fde68a;
         }
         .site-login-otp-meta {
           font-size: 13px;
