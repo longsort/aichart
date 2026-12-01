@@ -37,6 +37,12 @@ export default function UIModeSwitcher({
       title:
         '기존 실행/스마트/최강/SMC/캔들/핫존/타점 계열을 합성 흐름으로 묶은 모드. 차트·패널은 통합 신호 중심으로 운영.',
     },
+    {
+      value: 'FULLSCREEN_BTC',
+      label: '전체화면BTC',
+      title:
+        'BTCUSDT 선물 전체화면 트레이딩 뷰. 앱에 있는 0~100 점수(캔들·롱/숏·RSI·존·VTS 등)를 모아 캔들 마커·점수 라인시리즈로 작도. 기존 타점/자동매매 모드는 유지.',
+    },
   ];
 
   const fs = compact ? 10 : 12;
