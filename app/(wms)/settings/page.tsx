@@ -42,7 +42,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </WmsCard>
       <WmsCard title="로그인 OTP (관리자)" className="mb-4">
         <p className="mb-2 text-sm text-slate-300">
-          외부 IP OTP가 메일로 안 올 때, 마스터 관리자만 서버에 기록된 최신 코드를 확인합니다.
+          u1 외부 IP 로그인 OTP — 마스터 관리자만 최신 6자리를 확인·공유합니다 (메일 미사용).
         </p>
         <Link
           href="/settings/otp"

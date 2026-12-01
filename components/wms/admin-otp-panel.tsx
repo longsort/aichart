@@ -62,18 +62,18 @@ export function AdminOtpPanel() {
   return (
     <div className="space-y-3 text-sm text-slate-200">
       <p className="text-slate-400">
-        외부 IP 로그인 OTP가 메일로 안 갈 때, 서버에 기록된 <strong className="text-slate-200">최신 코드</strong>만
-        마스터 관리자에게 보여 줍니다. 익명 방문자에게는 노출되지 않습니다.
+        외부 IP에서 <strong className="text-slate-200">u1</strong> 로그인 시 발급된 최신 6자리 코드입니다.
+        관리자가 방문자에게 알려 주세요. 익명·aichart 계정에는 OTP가 없습니다.
       </p>
       {mail ? (
         <p className="text-xs text-slate-500">
-          수신 예정: <code>{mail.to}</code>
-          {' · '}
-          {mail.liveMail
-            ? mail.resendConfigured
-              ? 'Resend 설정됨'
-              : 'SMTP 설정됨'
-            : '메일 키 없음 → admin_file 폴백 중 (VPS에 RESEND_API_KEY 또는 SMTP_* 추가 필요)'}
+          전달 경로: <code>admin_file</code> (메일/Resend 미사용)
+          {mail.to ? (
+            <>
+              {' · '}
+              참고 수신처 설정: <code>{mail.to}</code>
+            </>
+          ) : null}
         </p>
       ) : null}
       {loading ? <p className="text-slate-500">불러오는 중…</p> : null}
