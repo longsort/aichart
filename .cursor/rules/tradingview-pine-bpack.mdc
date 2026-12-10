@@ -1,0 +1,15 @@
+---
+description: TradingView Pine / BPack — 토큰·섀도잉·들여쓰기 실수 방지
+globs: assets/pine/**/*.pine
+alwaysApply: false
+---
+
+# Pine / BPack
+
+- 작업 전 `.cursor/skills/tradingview-pine-bpack/SKILL.md` 읽고 따를 것.
+- 토큰 한도 **100256 IL** (소스 글자수 아님). 주석 삭제·변수명 짧게는 **토큰 절감 아님**.
+- 튜플/로컬 `=` 로 바깥 변수 섀도잉 금지 → 선언 후 `:=` 또는 temp 언팩.
+- 블록 들여쓰기 4칸. 주석 지울 때 `if` 구조 깨지 말 것 (`f_box` 등).
+- `overlay=false` 차트 작도 = `force_overlay=true`. 칩 OFF만 박스 삭제.
+- 컴파일 성공을 단정하지 말 것. `V4_REV` 올리고 사용자가 TV에 붙여 확인.
+- 답의 첫 줄에 파일 경로·지표 이름·REV를 적는다. 「어떤파일이야」를 기다리지 않는다.
