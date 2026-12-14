@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 
 /**
- * 공개 회원가입 비활성 — 허용 계정(u1, aichart1~3)만 로그인.
+ * 공개 회원가입 비활성 — 허용 계정(u1, aichart, aichart1~3)만 로그인.
  */
 export async function POST() {
   return NextResponse.json(

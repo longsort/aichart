@@ -84,7 +84,7 @@ export async function writeUsers(users: UserRecord[]) {
   await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
 }
 
-/** 시드·누락 계정 보장 (bcrypt). 허용 4계정만 유지. */
+/** 시드·누락 계정 보장 (bcrypt). 허용 목록만 유지. */
 export async function ensureSeedUsers(users: UserRecord[]): Promise<UserRecord[]> {
   let next = [...users];
   let changed = false;
@@ -139,6 +139,8 @@ export async function ensureSeedUsers(users: UserRecord[]): Promise<UserRecord[]
   };
 
   await ensure('u1', 'u1', 'inventory');
+  // 차트 기본 계정 (preferences: aichart → chart `/`)
+  await ensure('aichart', 'longshort', 'charts');
   await ensure('aichart1', 'longshort1', 'master_admin');
   await ensure('aichart2', 'longshort2', 'charts');
   await ensure('aichart3', 'longshort3', 'charts');
