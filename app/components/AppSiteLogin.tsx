@@ -55,13 +55,13 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
+  // SSR·첫 페인트부터 아이디/비밀번호 폼을 보여 「접속 확인 중/로그인 준비 중」에 안 갇히게 함
   const [otpPending, setOtpPending] = useState<OtpPending | null>(null);
-  const [otpReady, setOtpReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resendIn, setResendIn] = useState(0);
 
-  // 새로고침·리마운트에도 OTP 단계 유지
+  // 새로고침·리마운트에도 OTP 단계 유지 (클라이언트에서만 sessionStorage 복원)
   useEffect(() => {
     const stored = readStoredOtp();
     if (stored) {
@@ -69,7 +69,6 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
       setUser(stored.user || '');
       setResendIn(stored.resendCooldownSec || 45);
     }
-    setOtpReady(true);
   }, []);
 
   useEffect(() => {
@@ -245,16 +244,6 @@ export default function AppSiteLogin({ onLoggedIn }: Props) {
       setLoading(false);
     }
   };
-
-  if (!otpReady) {
-    return (
-      <div className="site-login-wrap">
-        <div className="card site-login-card" style={{ textAlign: 'center', color: 'var(--muted)' }}>
-          로그인 준비 중…
-        </div>
-      </div>
-    );
-  }
 
   const showOtp = Boolean(otpPending?.challengeId);
 
