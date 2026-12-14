@@ -48,6 +48,9 @@ node_modules
 # 가상매매·확정신호 저장 (서버 배포 시 생성)
 /data/virtual-store/
 /data/confirmed-signals/
+# 모의 포지션 텔레그램 스냅샷 (런타임, 설정 아님)
+/data/demo-position-telegram-snap.json
+/data/demo-position-telegram-snap.json.tmp
 
 # Site auth user store (password hashes; local/server only)
 data/site-users.json
