@@ -22,7 +22,7 @@ export function homePathForRole(role: string | undefined | null): string {
 
 /**
  * 로그인 직후 목적지 — 계정(아이디) 우선.
- * u1 → `/dashboard`(WMS), aichart* → `/`(차트). 그 외는 역할 기본.
+ * u1 → `/dashboard`(WMS), aichart* → `/`(퓨전 개인연구 — middleware rewrite).
  */
 export function homePathForUser(
   user: string | undefined | null,

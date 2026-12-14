@@ -75,4 +75,25 @@ assert.deepEqual(byA, ['15A', '50A', '100A']);
 const byQty = sortHeldSizeQtyRows(held, 'qty').map((r) => r.size);
 assert.deepEqual(byQty, ['100A', '50A', '15A']);
 
+// 긴급/주의 창 — 보유 있는 행을 압력 그룹으로 (10K → 20K → 16BAR → Class150), 그룹 안은 작은A
+const alertWindow = [
+  { itemCode: 'BAR', size: '50A', pressureClass: '16BAR', onHand: 448 },
+  { itemCode: 'K100', size: '100A', pressureClass: '10K', onHand: 398 },
+  { itemCode: 'C80', size: '80A', pressureClass: 'Class150', onHand: 170 },
+  { itemCode: 'K25', size: '25A', pressureClass: '10K', onHand: 55 },
+  { itemCode: 'K20', size: '65A', pressureClass: '20K', onHand: 100 },
+  { itemCode: 'K100b', size: '100A', pressureClass: '10K', onHand: 194 },
+];
+const alertOrder = sortSkuRows(alertWindow, 'pressure').map(
+  (r) => `${r.pressureClass}:${r.size}:${r.itemCode}`,
+);
+assert.deepEqual(alertOrder, [
+  '10K:25A:K25',
+  '10K:100A:K100',
+  '10K:100A:K100b',
+  '20K:65A:K20',
+  '16BAR:50A:BAR',
+  'Class150:80A:C80',
+]);
+
 console.log('sku-list-sort.test.ts ok');

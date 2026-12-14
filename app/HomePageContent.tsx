@@ -536,7 +536,7 @@ export default function HomePageContent() {
       .then(r => r.json())
       .then((d: { authenticated?: boolean; user?: string; role?: string }) => {
         const u = String(d.user || '').trim().toLowerCase();
-        // 계정 홈: u1 → WMS, aichart* → 차트(/). 역할만으로 차트 계정을 WMS로 보내지 않음
+        // 계정 홈: u1 → WMS, aichart* → `/`(퓨전 rewrite). 역할만으로 차트 계정을 WMS로 보내지 않음
         if (d.authenticated) {
           const home =
             u === 'u1'
@@ -1720,7 +1720,7 @@ export default function HomePageContent() {
             return;
           }
           if (id.startsWith('aichart')) {
-            setSiteAuth('authed');
+            window.location.href = '/';
             return;
           }
           if (role === 'inventory') {

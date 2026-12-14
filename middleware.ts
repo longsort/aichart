@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { homePathForUser } from '@/lib/appSiteAuthClient';
+import { homePathForUser, isChartHomeUser } from '@/lib/appSiteAuthClient';
 
-const COOKIE = 'ailongshort-site';
+/** 반드시 lib/appSiteAuth.ts 의 APP_SITE_COOKIE 과 동일 (`ailongshort-site-sess`) */
+const COOKIE = 'ailongshort-site-sess';
 
 function base64UrlToUtf8(b64url: string): string {
   const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
@@ -152,7 +153,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // --- 로그인 후 계정별 홈 (아이디 우선) ---
-  // u1 → /dashboard, aichart* → /  · next 쿼리로 교차 강요 금지
+  // u1 → /dashboard, aichart* → `/` (주소는 `/`, 내용은 퓨전 개인연구 데스크)
   if (authed && payload && (pathname === '/login' || pathname === '/')) {
     const home = homePathForUser(payload.user, payload.role);
     if (pathname === '/login' || (pathname === '/' && home !== '/')) {
@@ -160,6 +161,13 @@ export async function middleware(request: NextRequest) {
       url.pathname = home;
       url.search = '';
       return noStore(NextResponse.redirect(url));
+    }
+    // aichart 가 `/` 에 머물 때: 독수리 HomePage 대신 18765 퓨전 데스크 프록시
+    if (pathname === '/' && isChartHomeUser(payload.user)) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/fusion-research';
+      url.search = '';
+      return noStore(NextResponse.rewrite(url));
     }
   }
 
