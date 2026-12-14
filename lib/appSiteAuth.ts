@@ -6,7 +6,15 @@
 import crypto from 'crypto';
 import { verifyUser } from '@/lib/serverUsers';
 
-export const APP_SITE_COOKIE = 'ailongshort-site';
+/**
+ * 현재 세션 쿠키 이름.
+ * 예전 sticky 7일 쿠키(`ailongshort-site`)와 분리해, 로그인·미들웨어가 같은 이름만 본다.
+ * (VPS 에서 발급명과 middleware 하드코드가 어긋나면 u1 로그인 후 /dashboard 진입 실패)
+ */
+export const APP_SITE_COOKIE = 'ailongshort-site-sess';
+
+/** 로그아웃 시 함께 지울 레거시 쿠키 (sticky remember-me 잔존 방지) */
+export const APP_SITE_COOKIE_LEGACY = 'ailongshort-site';
 
 /** 앱 역할 — 로그인 후 어느 화면으로 갈지·무엇을 열 수 있는지 */
 export type AppRole = 'master_admin' | 'charts' | 'inventory' | 'both' | 'user';
@@ -172,9 +180,12 @@ export function clearSiteAuthCookieOptions() {
  * Set-Cookie 헤더 문자열 (secure true/false 둘 다 지울 때 append 용).
  * Next cookies.set 은 같은 이름을 덮어쓰므로 미스매치 잔존 쿠키는 헤더로 추가 삭제.
  */
-export function clearSiteAuthSetCookieHeader(secure: boolean): string {
+export function clearSiteAuthSetCookieHeader(
+  secure: boolean,
+  cookieName: string = APP_SITE_COOKIE,
+): string {
   const parts = [
-    `${APP_SITE_COOKIE}=`,
+    `${cookieName}=`,
     'Path=/',
     'Max-Age=0',
     'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
@@ -183,4 +194,21 @@ export function clearSiteAuthSetCookieHeader(secure: boolean): string {
   ];
   if (secure) parts.push('Secure');
   return parts.join('; ');
+}
+
+/** 현재 세션 + 레거시 sticky 쿠키 이름을 모두 지우는 Set-Cookie 헤더 목록 */
+export function clearAllSiteAuthSetCookieHeaders(): string[] {
+  const names = [APP_SITE_COOKIE, APP_SITE_COOKIE_LEGACY];
+  const out: string[] = [];
+  for (const name of names) {
+    out.push(clearSiteAuthSetCookieHeader(false, name));
+    out.push(clearSiteAuthSetCookieHeader(true, name));
+    out.push(
+      `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax`,
+    );
+    out.push(
+      `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=None; Secure`,
+    );
+  }
+  return out;
 }

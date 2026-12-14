@@ -1,25 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   APP_SITE_COOKIE,
+  APP_SITE_COOKIE_LEGACY,
   clearSiteAuthCookieOptions,
-  clearSiteAuthSetCookieHeader,
+  clearAllSiteAuthSetCookieHeaders,
 } from '@/lib/appSiteAuth';
 
 export const dynamic = 'force-dynamic';
 
 function applyClearCookies(res: NextResponse) {
   res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-  res.cookies.set(APP_SITE_COOKIE, '', clearSiteAuthCookieOptions());
-  res.headers.append('Set-Cookie', clearSiteAuthSetCookieHeader(false));
-  res.headers.append('Set-Cookie', clearSiteAuthSetCookieHeader(true));
-  res.headers.append(
-    'Set-Cookie',
-    `${APP_SITE_COOKIE}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax`,
-  );
-  res.headers.append(
-    'Set-Cookie',
-    `${APP_SITE_COOKIE}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=None; Secure`,
-  );
+  const clearOpts = clearSiteAuthCookieOptions();
+  res.cookies.set(APP_SITE_COOKIE, '', clearOpts);
+  res.cookies.set(APP_SITE_COOKIE_LEGACY, '', clearOpts);
+  for (const header of clearAllSiteAuthSetCookieHeaders()) {
+    res.headers.append('Set-Cookie', header);
+  }
   return res;
 }
 

@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { homePathForUser } from '@/lib/appSiteAuthClient';
 
-const COOKIE = 'ailongshort-site';
+/** 반드시 lib/appSiteAuth.ts 의 APP_SITE_COOKIE 과 동일 (`ailongshort-site-sess`) */
+const COOKIE = 'ailongshort-site-sess';
 
 function base64UrlToUtf8(b64url: string): string {
   const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
