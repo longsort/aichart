@@ -2,7 +2,7 @@
  * 사이트 사용자 저장소 (data/site-users.json).
  * 비밀번호는 bcrypt 해시만 저장. 옛 SHA-256 해시는 로그인 성공 시 bcrypt 로 승격.
  *
- * 허용 계정만: u1, aichart1, aichart2, aichart3. 회원가입 비활성.
+ * 허용 계정: u1, aichart, aichart1~3. 회원가입 비활성. OTP 없음.
  */
 import crypto from 'crypto';
 import { promises as fs } from 'fs';
@@ -13,7 +13,7 @@ import bcrypt from 'bcryptjs';
 export type AppRole = 'master_admin' | 'charts' | 'inventory' | 'both' | 'user';
 
 /** 로그인·시드 허용 계정 (이 외 전부/가입 거부). 오타 aicahrt3 → aichart3 로 교정 */
-export const ALLOWED_SITE_USERS = ['u1', 'aichart1', 'aichart2', 'aichart3'] as const;
+export const ALLOWED_SITE_USERS = ['u1', 'aichart', 'aichart1', 'aichart2', 'aichart3'] as const;
 export type AllowedSiteUser = (typeof ALLOWED_SITE_USERS)[number];
 
 const ALLOWED_SET = new Set<string>(ALLOWED_SITE_USERS.map((u) => u.toLowerCase()));
