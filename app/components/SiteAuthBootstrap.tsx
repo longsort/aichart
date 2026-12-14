@@ -11,7 +11,7 @@ const SESSION_TIMEOUT_MS = 6_000;
 /**
  * 무거운 HomePageContent 청크보다 먼저 세션을 확인한다.
  * 응답 지연 시 로그인 화면으로 넘어가 「접속 확인 중…응답 없음」에 갇히지 않게 한다.
- * u1(재고) → /dashboard. aichart* → /fusion-research (퓨전 개인연구).
+ * u1(재고) → /dashboard. aichart* → `/`(퓨전 개인연구 rewrite).
  */
 export default function SiteAuthBootstrap({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthState>('loading');
@@ -53,8 +53,15 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
             window.location.replace('/dashboard');
             return;
           }
-          if (home === '/fusion-research' || home.startsWith('/fusion-research/')) {
-            window.location.replace(home);
+          // aichart 홈은 `/` — 미들웨어가 퓨전 데스크로 rewrite. 클라에서 경로 바꾸지 않음.
+          if (home === '/' || home.startsWith('/fusion-research')) {
+            if (window.location.pathname !== '/' && home === '/') {
+              window.location.replace('/');
+              return;
+            }
+            setBriefingLoggedIn(true);
+            setAuth('authed');
+            setSlow(false);
             return;
           }
           setBriefingLoggedIn(true);
