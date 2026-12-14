@@ -55,7 +55,7 @@ export function homePathForRole(role: string | undefined | null): string {
 /**
  * 로그인 직후 목적지 — 계정(아이디) 우선, 역할은 폴백.
  * - u1 → WMS 재고 `/dashboard`
- * - aichart* (aichart1~3 등) → 차트 분석 홈 `/`
+ * - aichart* → 퓨전 개인연구 `/fusion-research` (11:00 KST 이전 라이브와 동일)
  * - 그 외 → 역할 기본 경로
  */
 export function homePathForUser(
@@ -66,7 +66,7 @@ export function homePathForUser(
     .trim()
     .toLowerCase();
   if (u === 'u1') return '/dashboard';
-  if (u.startsWith('aichart')) return '/';
+  if (u.startsWith('aichart')) return '/fusion-research';
   return homePathForRole(role);
 }
 

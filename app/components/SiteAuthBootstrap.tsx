@@ -11,7 +11,7 @@ const SESSION_TIMEOUT_MS = 6_000;
 /**
  * 무거운 HomePageContent 청크보다 먼저 세션을 확인한다.
  * 응답 지연 시 로그인 화면으로 넘어가 「접속 확인 중…응답 없음」에 갇히지 않게 한다.
- * u1(재고)은 차트 홈 대신 /dashboard 로 보낸다. aichart1~3 는 차트 홈.
+ * u1(재고) → /dashboard. aichart* → /fusion-research (퓨전 개인연구).
  */
 export default function SiteAuthBootstrap({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthState>('loading');
@@ -48,8 +48,13 @@ export default function SiteAuthBootstrap({ children }: { children: ReactNode })
         };
         if (cancelled) return;
         if (d.authenticated) {
-          if (isInventoryHomeUser(d.user) || homePathForUser(d.user, d.role) === '/dashboard') {
+          const home = homePathForUser(d.user, d.role);
+          if (isInventoryHomeUser(d.user) || home === '/dashboard') {
             window.location.replace('/dashboard');
+            return;
+          }
+          if (home === '/fusion-research' || home.startsWith('/fusion-research/')) {
+            window.location.replace(home);
             return;
           }
           setBriefingLoggedIn(true);
