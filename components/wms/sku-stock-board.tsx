@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   quickCreateSkuAction,
   quickSetOnHandAction,
@@ -31,6 +31,7 @@ import type { FaceFilter } from '@/lib/wms/flange-face';
 import {
   heldArraySortMode,
   sortHeldSizeQtyRows,
+  sortSkuRows,
   type SkuSortMode,
 } from '@/lib/wms/sku-list-sort';
 import { SkuSortChips } from '@/components/wms/sku-sort-chips';
@@ -61,6 +62,10 @@ function buildHref(
 
 /** 밴드 요약 표 상한 — 전체 SKU 표와 별도 (동결 방지) */
 const BAND_PANEL_ROW_CAP = 60;
+
+function bandPressureLabel(pressureClass: string): string {
+  return catalogPressureChipLabel(pressureClass) || pressureClass || '—';
+}
 
 export function SkuStockBoard({
   rows,
@@ -181,7 +186,10 @@ export function SkuStockBoard({
   const activeBreakdown = sortHeldSizeQtyRows(activeBreakdownRaw, arraySort);
   const activeBandTotal = activeBand ? bandCounts[activeBand] : 0;
   const bandSource = previewRows && previewRows.length ? previewRows : rows;
-  const bandListRows = activeBand ? bandSource.slice(0, BAND_PANEL_ROW_CAP) : [];
+  const bandListBase = activeBand ? bandSource.slice(0, BAND_PANEL_ROW_CAP) : [];
+  // 긴급·주의 창만: 같은 압력끼리 묶고 카탈로그 압력순 → 사이즈(작은A) → 보유 → 품번
+  const groupBandByPressure = activeBand === 'critical' || activeBand === 'warn';
+  const bandListRows = groupBandByPressure ? sortSkuRows(bandListBase, 'pressure') : bandListBase;
   const bandListOmitted = activeBand ? Math.max(0, activeBandTotal - bandListRows.length) : 0;
   const sizesPanelOnly = activePanel === 'sizes';
   const filterPreserveExtra: Record<string, string | undefined> = {
@@ -441,7 +449,9 @@ export function SkuStockBoard({
             </Link>
           </div>
           <p className="mb-3 text-xs text-slate-500">
-            밴드 해당 SKU 목록 (압력·사이즈·품명·보유) · 아래 표에서 보유 저장/입고/출고
+            밴드 해당 SKU 목록 (압력·사이즈·품명·보유)
+            {groupBandByPressure ? ' · 같은 압력끼리 묶음 (카탈로그 압력순, 안에서 사이즈 작은A순)' : ''}
+            {' · 아래 표에서 보유 저장/입고/출고'}
           </p>
           {activeBandTotal === 0 ? (
             <p className="text-sm text-slate-400">해당 밴드 SKU 없음</p>
@@ -461,28 +471,45 @@ export function SkuStockBoard({
                   </tr>
                 </thead>
                 <tbody>
-                  {bandListRows.map((r) => (
-                    <tr key={`band-${r.id}`} className="border-b border-slate-800/70">
-                      <td className="px-2 py-1.5 font-medium text-teal-200">
-                        {catalogPressureChipLabel(r.pressureClass) || r.pressureClass || '—'}
-                      </td>
-                      <td className="px-2 py-1.5 font-semibold text-sky-200">{r.size || '—'}</td>
-                      <td className="px-2 py-1.5">
-                        <div className="text-slate-100">{r.itemName}</div>
-                        <div className="text-[11px]">
-                          <ItemCodeWithFaceColor
-                            itemCode={r.itemCode}
-                            materialType={r.materialType}
-                            className="opacity-90"
-                          />
-                        </div>
-                      </td>
-                      <td className={`px-2 py-1.5 text-right tabular-nums ${bandTextClass(r.band)}`}>
-                        {r.onHand.toLocaleString()}
-                        <span className="ml-1 text-[10px] font-normal text-slate-500">{r.unit}</span>
-                      </td>
-                    </tr>
-                  ))}
+                  {bandListRows.map((r, idx) => {
+                    const pressureLabel = bandPressureLabel(r.pressureClass);
+                    const prev = idx > 0 ? bandListRows[idx - 1] : null;
+                    const showGroup =
+                      groupBandByPressure &&
+                      (!prev || bandPressureLabel(prev.pressureClass) !== pressureLabel);
+                    return (
+                      <Fragment key={`band-${r.id}`}>
+                        {showGroup ? (
+                          <tr className="border-b border-slate-700 bg-slate-950/70">
+                            <td
+                              colSpan={4}
+                              className="px-2 py-1 text-[11px] font-semibold tracking-wide text-teal-200"
+                            >
+                              {pressureLabel}
+                            </td>
+                          </tr>
+                        ) : null}
+                        <tr className="border-b border-slate-800/70">
+                          <td className="px-2 py-1.5 font-medium text-teal-200">{pressureLabel}</td>
+                          <td className="px-2 py-1.5 font-semibold text-sky-200">{r.size || '—'}</td>
+                          <td className="px-2 py-1.5">
+                            <div className="text-slate-100">{r.itemName}</div>
+                            <div className="text-[11px]">
+                              <ItemCodeWithFaceColor
+                                itemCode={r.itemCode}
+                                materialType={r.materialType}
+                                className="opacity-90"
+                              />
+                            </div>
+                          </td>
+                          <td className={`px-2 py-1.5 text-right tabular-nums ${bandTextClass(r.band)}`}>
+                            {r.onHand.toLocaleString()}
+                            <span className="ml-1 text-[10px] font-normal text-slate-500">{r.unit}</span>
+                          </td>
+                        </tr>
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
               {bandListOmitted > 0 ? (
